@@ -1,0 +1,41 @@
+{
+  "version": "3.0.8",
+  "localizedDescriptions": {
+    "it": "",
+    "de": "",
+    "zh": "",
+    "fr": "",
+    "en": "",
+    "ja": "",
+    "es": "",
+    "ru": "",
+    "pt": ""
+  },
+  "permissions": null,
+  "color": "rgba(54, 145, 190, 1.00)",
+  "entry": "index.tsx",
+  "icon": "fuelpump.fill",
+  "description": null,
+  "runInApp": false,
+  "iconImage": null,
+  "author": {
+    "homepage": "https://github.com/BlackCCCat/Scripting-Scripts",
+    "email": null,
+    "name": "BlackCCCat"
+  },
+  "intentInputTypes": [],
+  "name": "今日油价",
+  "contributors": [],
+  "localizedNames": {
+    "es": "",
+    "it": "",
+    "ru": "",
+    "zh": "",
+    "en": "",
+    "fr": "",
+    "pt": "",
+    "de": "",
+    "ja": ""
+  },
+  "remoteDefinitionId": null
+}

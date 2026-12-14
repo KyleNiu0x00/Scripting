@@ -1,0 +1,41 @@
+{
+  "icon": "antenna.radiowaves.left.and.right",
+  "contributors": [],
+  "intentInputTypes": [],
+  "author": {
+    "email": null,
+    "name": "ByteValley",
+    "homepage": null
+  },
+  "color": "rgba(28, 140, 255,1)",
+  "permissions": null,
+  "description": "",
+  "version": "1.0.1",
+  "iconImage": null,
+  "localizedDescriptions": {
+    "zh": "",
+    "en": "",
+    "ja": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ru": "",
+    "de": "",
+    "it": ""
+  },
+  "runInApp": false,
+  "localizedNames": {
+    "it": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "ru": "",
+    "pt": "",
+    "fr": "",
+    "ja": "",
+    "zh": ""
+  },
+  "remoteDefinitionId": null,
+  "name": "中国电信",
+  "entry": "index.tsx"
+}
