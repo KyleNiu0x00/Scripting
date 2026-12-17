@@ -50,7 +50,7 @@ function withBgModifier(config: WidgetConfig, model: WidgetModel) {
 /** 天气图标彩色（白底/深底都适用） */
 function symbolColor(symbol: string): Color {
   if (symbol.includes("sun")) return "#F59E0B" as Color
-  if (symbol.includes("moon")) return "#818CF8" as Color
+  if (symbol.includes("moon")) return "#A5B4FC" as Color
   if (symbol.includes("rain") || symbol.includes("drizzle")) return "#3B82F6" as Color
   if (symbol.includes("snow") || symbol.includes("sleet")) return "#38BDF8" as Color
   if (symbol.includes("fog")) return "#9CA3AF" as Color
@@ -75,13 +75,13 @@ function AqiBadge({ model }: { model: WidgetModel }) {
       foregroundStyle="rgba(255,255,255,0.95)"
       lineLimit={1}
       minScaleFactor={0.7}
-      padding={{ horizontal: 5, vertical: 2 }}
+      padding={{ horizontal: 4, vertical: 2 }}
       background={{
         style: model.aqiColor as Color,
         shape: { type: "rect", cornerRadius: 4, style: "continuous" },
       }}
     >
-      {model.aqiValue} {model.aqiDesc}
+      AQI {model.aqiValue} {model.aqiDesc}
     </Text>
   )
 }
@@ -145,14 +145,14 @@ function EventList({
     <Link url={calUrl} buttonStyle="plain">
       <VStack
         alignment="leading"
-        spacing={4}
+        spacing={6}
         frame={{ maxWidth: "infinity", alignment: "leading" }}
       >
         {model.events.slice(0, maxItems).map(ev => (
           <HStack
             key={ev.id}
             alignment="center"
-            spacing={6}
+            spacing={4}
             frame={{ maxWidth: "infinity", alignment: "leading" }}
           >
             <RoundedRectangle
@@ -301,15 +301,15 @@ function DailyRow({
               height: isLarge ? 22 : 15,
             }}
           />
-          <Text
-            font={isLarge ? 12 : 10}
-            foregroundStyle={fg}
-            monospacedDigit
-            lineLimit={1}
-            minScaleFactor={0.75}
-          >
-            {d.min}°/{d.max}°
-          </Text>
+          <HStack alignment="center" spacing={1}>
+            <Text font={isLarge ? 12 : 10} foregroundStyle={fg} opacity={0.62} monospacedDigit lineLimit={1}>
+              {d.min}°
+            </Text>
+            <Text font={isLarge ? 12 : 10} foregroundStyle={fg} opacity={0.45} lineLimit={1}>/</Text>
+            <Text font={isLarge ? 12 : 10} fontWeight="semibold" foregroundStyle={fg} monospacedDigit lineLimit={1}>
+              {d.max}°
+            </Text>
+          </HStack>
         </VStack>
       ))}
     </HStack>
@@ -459,15 +459,15 @@ function MediumOrLargeWeatherWidget({
             spacing={isLarge ? 9 : 4}
             frame={{ maxWidth: "infinity", alignment: "topLeading" }}
           >
-            <HStack alignment="center" spacing={7} frame={{ maxWidth: "infinity" }}>
+            <HStack alignment="center" spacing={9} frame={{ maxWidth: "infinity" }}>
               <Image
                 systemName={model.realtimeSymbol}
                 resizable
                 scaleToFit
                 foregroundStyle={symbolColor(model.realtimeSymbol)}
                 frame={{
-                  width: isLarge ? 30 : 18,
-                  height: isLarge ? 30 : 18,
+                  width: isLarge ? 28 : 17,
+                  height: isLarge ? 28 : 17,
                 }}
               />
               <Text
@@ -481,9 +481,9 @@ function MediumOrLargeWeatherWidget({
               </Text>
               {model.precipText ? (
                 <Text
-                  font={isLarge ? 17 : 12}
+                  font={isLarge ? 15 : 11}
                   foregroundStyle={fg}
-                  opacity={0.95}
+                  opacity={0.72}
                   lineLimit={1}
                   minScaleFactor={0.7}
                 >
@@ -508,7 +508,7 @@ function MediumOrLargeWeatherWidget({
                     monospacedDigit
                     lineLimit={1}
                   >
-                    {model.apparentTemp}°
+                    体感{model.apparentTemp}°
                   </Text>
                 </HStack>
               ) : null}
@@ -536,7 +536,7 @@ function MediumOrLargeWeatherWidget({
             </HStack>
 
             <Text
-              font={isLarge ? 17 : 12}
+              font={isLarge ? 16 : 11.5}
               fontWeight="medium"
               foregroundStyle={fg}
               opacity={0.95}
@@ -575,9 +575,9 @@ function MediumOrLargeWeatherWidget({
 
       {!isLarge && model.bottomText ? (
         <Text
-          font={11}
+          font={10.5}
           foregroundStyle={(model.isAlert ? ALERT_COLOR : fg) as Color}
-          opacity={model.isAlert ? 1 : 0.85}
+          opacity={model.isAlert ? 1 : 0.55}
           lineLimit={1}
           minScaleFactor={0.65}
           frame={{ maxWidth: "infinity", alignment: "center" }}
@@ -622,7 +622,7 @@ function AccessoryWeatherWidget({
       />
       <VStack alignment="leading" spacing={1}>
         <Text font={13} fontWeight="semibold" lineLimit={1}>
-          {model.currentTemp}° · {model.aqiValue} {model.aqiDesc}
+          {model.currentTemp}° · AQI {model.aqiValue} {model.aqiDesc}
         </Text>
         <Text font={10} lineLimit={1}>
           {model.events[0] ? model.events[0].title : model.bottomText}

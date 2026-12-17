@@ -1110,8 +1110,12 @@ export async function buildWidgetModel(config: WidgetConfig): Promise<WidgetMode
   const weekNum = getWeekOfYear(now)
   const dateTitle = `${now.getFullYear()}年${dfDate.string(now)} 第${weekNum}周`
   const weekDayText = dfWeek.string(now)
+  const lunarDayCn = (t: string) => {
+    const cn = ["初一","初二","初三","初四","初五","初六","初七","初八","初九","初十","十一","十二","十三","十四","十五","十六","十七","十八","十九","二十","廿一","廿二","廿三","廿四","廿五","廿六","廿七","廿八","廿九","三十"]
+    return t.replace(/月(\d{1,2})(?!\d)/, (_m, d) => `月${cn[Number(d) - 1] ?? d}`)
+  }
   const makeDateLine = (lunarText: string) => {
-    const lunar = lunarText.trim()
+    const lunar = lunarDayCn(lunarText.trim())
     const lunarPart = lunar
       ? lunar.startsWith("农历")
         ? lunar
@@ -1401,7 +1405,7 @@ export async function buildWidgetModel(config: WidgetConfig): Promise<WidgetMode
         ? `降水 ${Math.round(precipProb * 100)}%`
         : precipProb >= 0.25
           ? "可能降水"
-          : "无降水"
+          : ""
 
   return {
     isNight,
