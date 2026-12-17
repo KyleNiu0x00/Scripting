@@ -13,9 +13,14 @@
     "calendar",
     "photos"
   ],
-  "description": "Migrated from Scriptable: displays location, lunar calendar, AQI, current weather, hourly/3-day forecast, upcoming calendar events or Hitokoto quote, and weather alerts.",
+  "description": "四数据源可选（彩云/中国天气/和风/Open-Meteo）的天气日程桌面小组件：实时天气、逐小时与五日预报、AQI、日程、农历与天气预警，日夜双色跟随系统外观。",
   "localizedDescriptions": {
-    "zh": "由 Scriptable 迁移而来：展示定位、农历日期、空气质量、实时天气、逐小时与未来三天预报、近期日历日程或一言，以及天气预警/降水提醒。",
-    "en": "Migrated from Scriptable: displays location, lunar calendar, AQI, current weather, hourly/3-day forecast, upcoming calendar events or Hitokoto quote, and weather alerts."
+    "zh": "四数据源可选（彩云/中国天气/和风/Open-Meteo）的天气日程桌面小组件：实时天气、体感温度、湿度、逐小时与五日预报、AQI 多源兜底、近期日程、农历日期与天气预警；白天纯白、夜间深蓝，跟随系统外观，Key 只存本地。",
+    "en": "Weather & calendar home-screen widget with four selectable data sources (Caiyun / China Weather / QWeather / Open-Meteo): current conditions, feels-like temperature, humidity, hourly and 5-day forecast, AQI with multi-source fallback, upcoming events, lunar date and weather alerts. Light/dark themes follow system appearance; API keys stay on-device."
+  },
+  "author": {
+    "name": "KyleNiu",
+    "homepage": "https://github.com/KyleNiu0x00",
+    "email": null
   }
 }
