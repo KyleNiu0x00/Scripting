@@ -6,7 +6,7 @@
 
 ## 预览图
 
-![预览图](preview.png)
+![预览图](https://raw.githubusercontent.com/KyleNiu0x00/Scripting/main/%E5%A4%A9%E6%B0%94%E6%97%A5%E7%A8%8B%E5%B0%8F%E7%BB%84%E4%BB%B6%E6%95%B0%E6%8D%AE%E7%89%88/preview.png)
 
 ## 导入
 
