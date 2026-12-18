@@ -2,7 +2,7 @@
 
 一个把天气、日程、农历和空气质量塞进一张中号桌面小组件的 Scripting 脚本。白天纯白、夜间深蓝，跟随系统外观，和桌面其他白色小组件成套。
 
-![版本](https://img.shields.io/badge/version-1.3.7-blue) ![平台](https://img.shields.io/badge/platform-iOS%20Scripting-black)
+![版本](https://img.shields.io/badge/version-1.3.8-blue) ![平台](https://img.shields.io/badge/platform-iOS%20Scripting-black)
 
 ## 预览图
 
