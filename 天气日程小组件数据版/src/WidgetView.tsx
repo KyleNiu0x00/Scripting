@@ -394,6 +394,14 @@ function MediumOrLargeWeatherWidget({
     model.locationArea?.district || model.locationArea?.city || "定位中"
   // 中号宽度有限，只显示区县，避免道路名把 AQI 徽标挤截断
   const locationText = district
+  // 中号右栏约 200pt：降水文字出现时顶栏多一项，原 9pt 均匀间距会把
+  // 「体感温度」挤成省略号。此时收紧分组间距、降水字号降一档；
+  // 现象名较长或降水文字较长时再省去「体感」二字（温度计图标仍在），
+  // 保证温度数字完整显示。无降水时布局与 1.3.7 一致。
+  const compactTop = !isLarge && Boolean(model.precipText)
+  const hideApparentLabel =
+    compactTop &&
+    (model.conditionText.length >= 3 || model.precipText.length >= 8)
 
   return (
     <VStack
@@ -459,80 +467,87 @@ function MediumOrLargeWeatherWidget({
             spacing={isLarge ? 9 : 4}
             frame={{ maxWidth: "infinity", alignment: "topLeading" }}
           >
-            <HStack alignment="center" spacing={9} frame={{ maxWidth: "infinity" }}>
-              <Image
-                systemName={model.realtimeSymbol}
-                resizable
-                scaleToFit
-                foregroundStyle={symbolColor(model.realtimeSymbol)}
-                frame={{
-                  width: isLarge ? 28 : 17,
-                  height: isLarge ? 28 : 17,
-                }}
-              />
-              <Text
-                font={isLarge ? 23 : 16}
-                fontWeight="semibold"
-                foregroundStyle={fg}
-                lineLimit={1}
-                minScaleFactor={0.75}
-              >
-                {model.conditionText}
-              </Text>
-              {model.precipText ? (
+            <HStack alignment="center" spacing={6} frame={{ maxWidth: "infinity" }}>
+              <HStack alignment="center" spacing={compactTop ? 6 : 9}>
+                <Image
+                  systemName={model.realtimeSymbol}
+                  resizable
+                  scaleToFit
+                  foregroundStyle={symbolColor(model.realtimeSymbol)}
+                  frame={{
+                    width: isLarge ? 28 : 17,
+                    height: isLarge ? 28 : 17,
+                  }}
+                />
                 <Text
-                  font={isLarge ? 15 : 11}
+                  font={isLarge ? 23 : 16}
+                  fontWeight="semibold"
                   foregroundStyle={fg}
-                  opacity={0.72}
                   lineLimit={1}
-                  minScaleFactor={0.7}
+                  minScaleFactor={0.75}
                 >
-                  {model.precipText}
+                  {model.conditionText}
                 </Text>
-              ) : null}
+                {model.precipText ? (
+                  <Text
+                    font={isLarge ? 15 : 10}
+                    foregroundStyle={fg}
+                    opacity={0.72}
+                    monospacedDigit
+                    lineLimit={1}
+                    minScaleFactor={0.7}
+                  >
+                    {model.precipText}
+                  </Text>
+                ) : null}
+              </HStack>
               <Spacer />
-              {model.apparentTemp != null ? (
-                <HStack alignment="center" spacing={2}>
-                  <Image
-                    systemName="thermometer.medium"
-                    resizable
-                    scaleToFit
-                    foregroundStyle={"#F97316" as Color}
-                    opacity={0.85}
-                    frame={{ width: 10, height: 10 }}
-                  />
-                  <Text
-                    font={isLarge ? 12 : 10}
-                            foregroundStyle={fg}
-                    opacity={0.9}
-                    monospacedDigit
-                    lineLimit={1}
-                  >
-                    体感{model.apparentTemp}°
-                  </Text>
-                </HStack>
-              ) : null}
-              {model.humidityPercent != null ? (
-                <HStack alignment="center" spacing={2}>
-                  <Image
-                    systemName="drop.fill"
-                    resizable
-                    scaleToFit
-                    foregroundStyle={"#3B82F6" as Color}
-                    opacity={0.85}
-                    frame={{ width: 10, height: 10 }}
-                  />
-                  <Text
-                    font={isLarge ? 12 : 10}
-                            foregroundStyle={fg}
-                    opacity={0.9}
-                    monospacedDigit
-                    lineLimit={1}
-                  >
-                    {model.humidityPercent}%
-                  </Text>
-                </HStack>
-              ) : null}
+              <HStack alignment="center" spacing={compactTop ? 6 : 8}>
+                {model.apparentTemp != null ? (
+                  <HStack alignment="center" spacing={2}>
+                    <Image
+                      systemName="thermometer.medium"
+                      resizable
+                      scaleToFit
+                      foregroundStyle={"#F97316" as Color}
+                      opacity={0.85}
+                      frame={{ width: 10, height: 10 }}
+                    />
+                    <Text
+                      font={isLarge ? 12 : 10}
+                      foregroundStyle={fg}
+                      opacity={0.9}
+                      monospacedDigit
+                      lineLimit={1}
+                      minScaleFactor={0.85}
+                    >
+                      {hideApparentLabel ? "" : "体感"}{model.apparentTemp}°
+                    </Text>
+                  </HStack>
+                ) : null}
+                {model.humidityPercent != null ? (
+                  <HStack alignment="center" spacing={2}>
+                    <Image
+                      systemName="drop.fill"
+                      resizable
+                      scaleToFit
+                      foregroundStyle={"#3B82F6" as Color}
+                      opacity={0.85}
+                      frame={{ width: 10, height: 10 }}
+                    />
+                    <Text
+                      font={isLarge ? 12 : 10}
+                      foregroundStyle={fg}
+                      opacity={0.9}
+                      monospacedDigit
+                      lineLimit={1}
+                      minScaleFactor={0.85}
+                    >
+                      {model.humidityPercent}%
+                    </Text>
+                  </HStack>
+                ) : null}
+              </HStack>
             </HStack>
 
             <Text
