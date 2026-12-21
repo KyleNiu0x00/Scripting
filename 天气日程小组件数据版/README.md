@@ -80,7 +80,7 @@
 
 ## 开源许可
 
-本脚本开源：任何人可复制、修改和分发，但**不能商用**。详见 [LICENSE](LICENSE)。
+本脚本采用 [PolyForm Noncommercial License 1.0.0](LICENSE)：任何人可复制、修改和分发，但**不能商用**。
 
 ## 作者
 
