@@ -147,7 +147,7 @@ function SettingsView() {
           <TextField
             title="中国天气城市代码"
             value={config.chinaCityCode}
-            prompt="9 位代码，如洛阳 101180901"
+            prompt="9 位代码，如北京 101010100"
             onChanged={v => update("chinaCityCode", v)}
           />
           <TextField

@@ -40,7 +40,7 @@ export const DEFAULT_CONFIG: WidgetConfig = {
   useCalendarFallbackLunar: true,
   aqiStandard: "chn",
   dataSource: "caiyun",
-  chinaCityCode: "101180901",
+  chinaCityCode: "101010100",
   qweatherKey: "",
   qweatherHost: "",
   refreshMinutes: 30,

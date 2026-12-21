@@ -487,7 +487,7 @@ function chinaAqiDesc(aqi: number): string {
 export async function getChinaWeatherData(
   config: WidgetConfig
 ): Promise<CaiyunResponse | null> {
-  const code = (config.chinaCityCode || "101180901").trim()
+  const code = (config.chinaCityCode || "101010100").trim()
   if (!/^\d{9}$/.test(code)) {
     console.error("中国天气城市代码无效:", code)
     return null

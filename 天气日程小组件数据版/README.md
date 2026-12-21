@@ -2,7 +2,7 @@
 
 一个把天气、日程、农历和空气质量塞进一张中号桌面小组件的 Scripting 脚本。白天纯白、夜间深蓝，跟随系统外观，和桌面其他白色小组件成套。
 
-![版本](https://img.shields.io/badge/version-1.3.8-blue) ![平台](https://img.shields.io/badge/platform-iOS%20Scripting-black)
+![版本](https://img.shields.io/badge/version-1.3.9-blue) ![平台](https://img.shields.io/badge/platform-iOS%20Scripting-black)
 
 ## 预览图
 
@@ -77,6 +77,10 @@
 - 中国天气逐小时为 3 小时步长，显示时线性插值为 1 小时，插值是派生值
 - 和风/中国天气模式下，预警栏使用彩云警告信息
 - 免费额度：和风每月前 50,000 次请求
+
+## 开源许可
+
+本脚本开源：任何人可复制、修改和分发，但**不能商用**。详见 [LICENSE](LICENSE)。
 
 ## 作者
 
