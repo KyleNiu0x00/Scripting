@@ -17,5 +17,10 @@
   "localizedDescriptions": {
     "zh": "由 Scriptable 迁移而来：展示定位、农历日期、空气质量、实时天气、逐小时与未来三天预报、近期日历日程或一言，以及天气预警/降水提醒。",
     "en": "Migrated from Scriptable: displays location, lunar calendar, AQI, current weather, hourly/3-day forecast, upcoming calendar events or Hitokoto quote, and weather alerts."
+  },
+  "author": {
+    "name": "KyleNiu",
+    "homepage": "https://github.com/KyleNiu0x00",
+    "email": null
   }
 }

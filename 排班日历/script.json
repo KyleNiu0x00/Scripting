@@ -10,5 +10,10 @@
   },
   "localizedDescriptions": {
     "zh": "农历排班日历：农历/节气/节日，左上角月份抽屉（健力宝字标），选班自动跳下一天（月底停），附同款小组件，跟随系统深浅色。"
+  },
+  "author": {
+    "name": "KyleNiu",
+    "homepage": "https://github.com/KyleNiu0x00",
+    "email": null
   }
 }

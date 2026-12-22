@@ -46,6 +46,10 @@
 - 本版为彩云单数据源定版，不再迭代新功能；新功能在「天气日程小组件数据版」
 - 首次运行需授权定位与日历权限
 
+## 开源许可
+
+本脚本采用 [PolyForm Noncommercial License 1.0.0](LICENSE)：任何人可复制、修改和分发，但**不能商用**。
+
 ## 作者
 
 KyleNiu · https://github.com/KyleNiu0x00

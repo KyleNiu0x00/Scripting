@@ -55,6 +55,10 @@
 - 「清除本月 / 清除全部 / 周期轮班应用」均为两段确认，防误触
 - 农历引擎覆盖 1900–2100，节气用天文算法
 
+## 开源许可
+
+本脚本采用 [PolyForm Noncommercial License 1.0.0](LICENSE)：任何人可复制、修改和分发，但**不能商用**。
+
 ## 作者
 
 KyleNiu · https://github.com/KyleNiu0x00
