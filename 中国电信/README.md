@@ -10,7 +10,7 @@
 
 ## 导入
 
-[点击安装 Scripting 脚本](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Ftree%2Fmain%2F%E4%B8%AD%E5%9B%BD%E7%94%B5%E4%BF%A1%22%5D)
+[点击安装 Scripting 脚本](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Fdownload%2Flatest%2Fchina-telecom.scripting%22%5D)
 
 ## 特色
 

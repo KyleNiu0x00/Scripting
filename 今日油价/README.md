@@ -10,7 +10,7 @@
 
 ## 导入
 
-[点击安装 Scripting 脚本](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Ftree%2Fmain%2F%E4%BB%8A%E6%97%A5%E6%B2%B9%E4%BB%B7%22%5D)
+[点击安装 Scripting 脚本](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Fdownload%2Flatest%2Ffuel-price.scripting%22%5D)
 
 ## 特色
 
