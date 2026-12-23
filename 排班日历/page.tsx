@@ -9,6 +9,7 @@
  */
 
 import {
+  Animation,
   Button,
   GeometryReader,
   HStack,
@@ -23,6 +24,7 @@ import {
   useRef,
   useState,
   Widget,
+  withAnimation,
 } from "scripting"
 
 import { C } from "./theme"
@@ -97,6 +99,9 @@ export default function CalendarPage(
   const [confirmClearMonth, setConfirmClearMonth] = useState(false)
   const [confirmClearAll, setConfirmClearAll] = useState(false)
   const [confirmCycle, setConfirmCycle] = useState(false)
+  // 左右滑动特效：卡片跟随手指的横向位移（阻尼后）+ 切月动画锁
+  const [dragX, setDragX] = useState(0)
+  const swipeBusyRef = useRef(false)
   // 连续快速点班次时，闭包里的 shifts/selectedKey 可能还没刷新；
   // 用 ref 镜像最新值，保证连点不丢、不跳错天（自动跳下一天的核心路径）
   const shiftsRef = useRef(shifts)
@@ -164,6 +169,34 @@ export default function CalendarPage(
       const day = Math.min(fromKey(selectedRef.current).getDate(), daysInMonth(d.getFullYear(), d.getMonth()))
       selectKey(dateKey(new Date(d.getFullYear(), d.getMonth(), day)))
     }
+  }
+
+  /**
+   * 左右滑动切月特效（设计师版）：
+   * 拖动时卡片带阻尼跟随手指、微缩微倾、金边渐亮，标题视差跟随；
+   * 松手达到阈值则旧月滑出、新月从另一侧弹簧滑入；未达阈值弹簧回弹。
+   */
+  function onSwipeChanged(dx: number, dy: number) {
+    if (drawerOpen || swipeBusyRef.current) return
+    if (Math.abs(dx) < Math.abs(dy)) return
+    setDragX(Math.max(-130, Math.min(130, dx * 0.45)))
+  }
+
+  async function onSwipeEnded(dx: number, dy: number) {
+    if (drawerOpen || swipeBusyRef.current) return
+    const delta = swipeMonthDelta(dx, dy)
+    if (delta === 0) {
+      await withAnimation(Animation.spring({ duration: 0.38, bounce: 0.32 }), () => setDragX(0))
+      return
+    }
+    swipeBusyRef.current = true
+    // 旧月沿滑动方向滑出并淡出
+    await withAnimation(Animation.easeIn(0.16), () => setDragX(delta > 0 ? -380 : 380))
+    shiftMonth(delta)
+    // 新月从另一侧就位，再弹簧滑入
+    setDragX(delta > 0 ? 380 : -380)
+    await withAnimation(Animation.spring({ duration: 0.42, bounce: 0.18 }), () => setDragX(0))
+    swipeBusyRef.current = false
   }
 
   /** 抽屉选月份：跳到该月，选中日落在同号（月底钳制）或今天 */
@@ -479,7 +512,7 @@ export default function CalendarPage(
             <VStack spacing={0} alignment="center" frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
               {/* 顶部：菜单 / 年月标题 / 铅笔 */}
               <ZStack frame={{ maxWidth: "infinity" }} padding={{ horizontal: 14, top: 2, bottom: 10 }}>
-                <VStack alignment="center" spacing={0}>
+                <VStack alignment="center" spacing={0} offset={{ x: dragX * 0.22, y: 0 }} opacity={1 - Math.min(Math.abs(dragX) / 380, 0.35)}>
                   <Text font={13} fontWeight="bold" foregroundStyle={C.gold} lineLimit={1}>
                     {`${viewYear}`}
                   </Text>
@@ -521,12 +554,9 @@ export default function CalendarPage(
                 padding={{ horizontal: 16, bottom: 14 }}
                 frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
                 onDragGesture={{
-                  minDistance: 24,
-                  onEnded: (d) => {
-                    if (drawerOpen) return
-                    const delta = swipeMonthDelta(d.translation.width, d.translation.height)
-                    if (delta !== 0) shiftMonth(delta)
-                  },
+                  minDistance: 16,
+                  onChanged: (d) => onSwipeChanged(d.translation.width, d.translation.height),
+                  onEnded: (d) => { void onSwipeEnded(d.translation.width, d.translation.height) },
                 }}
               >
                 <Spacer minLength={0} />
@@ -535,6 +565,22 @@ export default function CalendarPage(
                   padding={{ horizontal: 8, top: 10, bottom: 12 }}
                   frame={{ maxWidth: "infinity" }}
                   background={{ style: C.card, shape: { type: "rect", cornerRadius: 18 } }}
+                  offset={{ x: dragX, y: 0 }}
+                  opacity={1 - Math.min(Math.abs(dragX) / 520, 0.45)}
+                  scaleEffect={1 - Math.min(Math.abs(dragX) / 2600, 0.035)}
+                  transformEffect={(() => {
+                    const rad = (dragX / 130) * 0.012
+                    return { a: Math.cos(rad), b: Math.sin(rad), c: -Math.sin(rad), d: Math.cos(rad) }
+                  })()}
+                  overlay={
+                    Math.abs(dragX) > 4 ? (
+                      <RoundedRectangle
+                        cornerRadius={18}
+                        stroke={{ shapeStyle: C.gold, strokeStyle: { lineWidth: 1.4 } }}
+                        opacity={Math.min(Math.abs(dragX) / 130, 1) * 0.55}
+                      />
+                    ) : undefined
+                  }
                 >
                   <MonthGrid cells={cells} metrics={metrics} onTap={editing ? onTapDay : undefined} />
 
