@@ -9,7 +9,6 @@
  */
 
 import {
-  Animation,
   Button,
   GeometryReader,
   HStack,
@@ -24,7 +23,6 @@ import {
   useRef,
   useState,
   Widget,
-  withAnimation,
 } from "scripting"
 
 import { C } from "./theme"
@@ -99,9 +97,6 @@ export default function CalendarPage(
   const [confirmClearMonth, setConfirmClearMonth] = useState(false)
   const [confirmClearAll, setConfirmClearAll] = useState(false)
   const [confirmCycle, setConfirmCycle] = useState(false)
-  // 左右滑动特效：卡片跟随手指的横向位移（阻尼后）+ 切月动画锁
-  const [dragX, setDragX] = useState(0)
-  const swipeBusyRef = useRef(false)
   // 连续快速点班次时，闭包里的 shifts/selectedKey 可能还没刷新；
   // 用 ref 镜像最新值，保证连点不丢、不跳错天（自动跳下一天的核心路径）
   const shiftsRef = useRef(shifts)
@@ -169,36 +164,6 @@ export default function CalendarPage(
       const day = Math.min(fromKey(selectedRef.current).getDate(), daysInMonth(d.getFullYear(), d.getMonth()))
       selectKey(dateKey(new Date(d.getFullYear(), d.getMonth(), day)))
     }
-  }
-
-  /**
-   * 左右滑动切月特效（1.3.3 重做，模拟器逐帧验证）：
-   * 只用 offset + opacity 两层——1.3.2 的金边 overlay/倾斜/缩放与卡片
-   * 背景层位移不一致，真机截图出现描边与卡片错位，全部去掉。
-   * 拖动时整卡带阻尼跟随手指；松手达阈值旧月滑出、新月弹簧滑入；
-   * 未达阈值弹簧回弹。
-   */
-  function onSwipeChanged(dx: number, dy: number) {
-    if (drawerOpen || swipeBusyRef.current) return
-    if (Math.abs(dx) < Math.abs(dy)) return
-    setDragX(Math.max(-90, Math.min(90, dx * 0.35)))
-  }
-
-  async function onSwipeEnded(dx: number, dy: number) {
-    if (drawerOpen || swipeBusyRef.current) return
-    const delta = swipeMonthDelta(dx, dy)
-    if (delta === 0) {
-      await withAnimation(Animation.spring({ duration: 0.34, bounce: 0.22 }), () => setDragX(0))
-      return
-    }
-    swipeBusyRef.current = true
-    // 旧月沿滑动方向滑出并淡出
-    await withAnimation(Animation.easeOut(0.18), () => setDragX(delta > 0 ? -340 : 340))
-    shiftMonth(delta)
-    // 新月从另一侧就位，再弹簧滑入
-    setDragX(delta > 0 ? 340 : -340)
-    await withAnimation(Animation.spring({ duration: 0.38, bounce: 0.12 }), () => setDragX(0))
-    swipeBusyRef.current = false
   }
 
   /** 抽屉选月份：跳到该月，选中日落在同号（月底钳制）或今天 */
@@ -556,9 +521,12 @@ export default function CalendarPage(
                 padding={{ horizontal: 16, bottom: 14 }}
                 frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
                 onDragGesture={{
-                  minDistance: 16,
-                  onChanged: (d) => onSwipeChanged(d.translation.width, d.translation.height),
-                  onEnded: (d) => { void onSwipeEnded(d.translation.width, d.translation.height) },
+                  minDistance: 24,
+                  onEnded: (d) => {
+                    if (drawerOpen) return
+                    const delta = swipeMonthDelta(d.translation.width, d.translation.height)
+                    if (delta !== 0) shiftMonth(delta)
+                  },
                 }}
               >
                 <Spacer minLength={0} />
@@ -567,8 +535,6 @@ export default function CalendarPage(
                   padding={{ horizontal: 8, top: 10, bottom: 12 }}
                   frame={{ maxWidth: "infinity" }}
                   background={{ style: C.card, shape: { type: "rect", cornerRadius: 18 } }}
-                  offset={{ x: dragX, y: 0 }}
-                  opacity={1 - Math.min(Math.abs(dragX) / 640, 0.4)}
                 >
                   <MonthGrid cells={cells} metrics={metrics} onTap={editing ? onTapDay : undefined} />
 
