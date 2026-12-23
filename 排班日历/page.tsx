@@ -28,7 +28,7 @@ import {
 import { C } from "./theme"
 import { MonthDrawer } from "./drawer"
 import { buildMonthDays, DayCell, GridMetrics, MonthGrid } from "./grid"
-import { applyPattern, countsByMonth, dateKey, daysInMonth, fromKey, loadShifts, logShift, monthStats, nextSelectionKey, saveShifts, SHIFTS, SHIFT_MAP, ShiftId } from "./shifts"
+import { applyPattern, countsByMonth, dateKey, daysInMonth, fromKey, loadShifts, logShift, monthStats, nextSelectionKey, swipeMonthDelta, saveShifts, SHIFTS, SHIFT_MAP, ShiftId } from "./shifts"
 import { toLunar, WEEKDAY_CN } from "./lunar"
 
 const MONTH_CN = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"]
@@ -517,7 +517,18 @@ export default function CalendarPage(
               <VStack frame={{ width: 132, height: 1 }} background={{ style: C.goldLine, shape: { type: "rect", cornerRadius: 1 } }} />
 
               {/* 日历卡片（垂直居中，与参考图一致） */}
-              <VStack padding={{ horizontal: 16, bottom: 14 }} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+              <VStack
+                padding={{ horizontal: 16, bottom: 14 }}
+                frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+                onDragGesture={{
+                  minDistance: 24,
+                  onEnded: (d) => {
+                    if (drawerOpen) return
+                    const delta = swipeMonthDelta(d.translation.width, d.translation.height)
+                    if (delta !== 0) shiftMonth(delta)
+                  },
+                }}
+              >
                 <Spacer minLength={0} />
                 <VStack
                   spacing={0}
@@ -554,7 +565,7 @@ export default function CalendarPage(
               ) : (
                 <VStack padding={{ horizontal: 16, bottom: 10 }} frame={{ maxWidth: "infinity" }}>
                   <Text font={12} foregroundStyle={C.headerSub} multilineTextAlignment="center" lineLimit={1}>
-                    点右上角铅笔编辑每天的排班
+                    左右滑动切换月份 · 点右上角铅笔编辑排班
                   </Text>
                 </VStack>
               )}

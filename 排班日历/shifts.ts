@@ -94,6 +94,15 @@ export function nextSelectionKey(key: string): string | null {
   return dateKey(addDays(d, 1))
 }
 
+/**
+ * 左右滑动切月判定：左→右（dx>0）上个月，右→左（dx<0）下个月。
+ * 横向位移需 ≥56 且明显大于纵向，避免点按/竖划误触；不满足返回 0。
+ */
+export function swipeMonthDelta(dx: number, dy: number): number {
+  if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5) return 0
+  return dx > 0 ? -1 : 1
+}
+
 export type MonthStats = {
   counts: Record<ShiftId, number>
   done: number
