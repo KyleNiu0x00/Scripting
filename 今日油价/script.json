@@ -1,21 +1,14 @@
 {
   "version": "3.0.8",
   "localizedDescriptions": {
-    "it": "",
-    "de": "",
-    "zh": "",
-    "fr": "",
-    "en": "",
-    "ja": "",
-    "es": "",
-    "ru": "",
-    "pt": ""
+    "zh": "全国油价与调价趋势桌面小组件，白天纯白、夜间深蓝跟随系统外观。",
+    "en": "China fuel prices and price-adjustment trend home-screen widget with light/dark themes following system appearance."
   },
   "permissions": null,
   "color": "rgba(54, 145, 190, 1.00)",
   "entry": "index.tsx",
   "icon": "fuelpump.fill",
-  "description": null,
+  "description": "全国油价与调价趋势桌面小组件，白天纯白、夜间深蓝跟随系统外观。",
   "runInApp": false,
   "iconImage": null,
   "author": {
@@ -27,15 +20,8 @@
   "name": "今日油价",
   "contributors": [],
   "localizedNames": {
-    "es": "",
-    "it": "",
-    "ru": "",
-    "zh": "",
-    "en": "",
-    "fr": "",
-    "pt": "",
-    "de": "",
-    "ja": ""
+    "zh": "今日油价",
+    "en": "Fuel Price Today"
   },
   "remoteDefinitionId": null
 }

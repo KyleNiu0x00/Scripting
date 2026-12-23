@@ -10,7 +10,7 @@
 
 ## 导入
 
-[点击安装 Scripting 脚本](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Ftree%2Fmain%2F%E6%8E%92%E7%8F%AD%E6%97%A5%E5%8E%86%22%5D)
+[点击安装 Scripting 脚本](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Fshift-calendar.scripting%22%5D)
 
 ## 特色
 

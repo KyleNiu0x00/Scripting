@@ -6,10 +6,12 @@
   "entry": "index.tsx",
   "description": "Lunar calendar with editable work-shift schedule, month drawer with JIANLIBAO wordmark, auto-advance day selection, and a matching home screen widget. Follows system light/dark appearance.",
   "localizedNames": {
-    "zh": "排班日历"
+    "zh": "排班日历",
+    "en": "Shift Calendar"
   },
   "localizedDescriptions": {
-    "zh": "农历排班日历：农历/节气/节日，左上角月份抽屉（健力宝字标），选班自动跳下一天（月底停），附同款小组件，跟随系统深浅色。"
+    "zh": "农历排班日历：农历/节气/节日，左上角月份抽屉（健力宝字标），选班自动跳下一天（月底停），附同款小组件，跟随系统深浅色。",
+    "en": "Lunar calendar with editable work-shift schedule, month drawer, auto-advance day selection, back-to-today button, JSON backup/restore, and a matching home screen widget."
   },
   "author": {
     "name": "KyleNiu",

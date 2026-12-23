@@ -10,7 +10,7 @@
 
 ## 导入
 
-[点击安装 Scripting 脚本](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Fdownload%2Flatest%2Fweather-calendar-new.scripting%22%5D)
+[点击安装 Scripting 脚本](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Fweather-calendar-new.scripting%22%5D)
 
 ## 特色
 
