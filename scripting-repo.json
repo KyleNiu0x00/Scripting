@@ -11,33 +11,6 @@
       ]
     },
     {
-      "slug": "weather-calendar-new",
-      "path": "天气日程小组件新版",
-      "tags": [
-        "weather",
-        "calendar",
-        "widget"
-      ]
-    },
-    {
-      "slug": "fuel-price",
-      "path": "今日油价",
-      "tags": [
-        "fuel",
-        "widget",
-        "china"
-      ]
-    },
-    {
-      "slug": "china-telecom",
-      "path": "中国电信",
-      "tags": [
-        "telecom",
-        "widget",
-        "china"
-      ]
-    },
-    {
       "slug": "shift-calendar",
       "path": "排班日历",
       "tags": [
