@@ -172,30 +172,32 @@ export default function CalendarPage(
   }
 
   /**
-   * 左右滑动切月特效（设计师版）：
-   * 拖动时卡片带阻尼跟随手指、微缩微倾、金边渐亮，标题视差跟随；
-   * 松手达到阈值则旧月滑出、新月从另一侧弹簧滑入；未达阈值弹簧回弹。
+   * 左右滑动切月特效（1.3.3 重做，模拟器逐帧验证）：
+   * 只用 offset + opacity 两层——1.3.2 的金边 overlay/倾斜/缩放与卡片
+   * 背景层位移不一致，真机截图出现描边与卡片错位，全部去掉。
+   * 拖动时整卡带阻尼跟随手指；松手达阈值旧月滑出、新月弹簧滑入；
+   * 未达阈值弹簧回弹。
    */
   function onSwipeChanged(dx: number, dy: number) {
     if (drawerOpen || swipeBusyRef.current) return
     if (Math.abs(dx) < Math.abs(dy)) return
-    setDragX(Math.max(-130, Math.min(130, dx * 0.45)))
+    setDragX(Math.max(-90, Math.min(90, dx * 0.35)))
   }
 
   async function onSwipeEnded(dx: number, dy: number) {
     if (drawerOpen || swipeBusyRef.current) return
     const delta = swipeMonthDelta(dx, dy)
     if (delta === 0) {
-      await withAnimation(Animation.spring({ duration: 0.38, bounce: 0.32 }), () => setDragX(0))
+      await withAnimation(Animation.spring({ duration: 0.34, bounce: 0.22 }), () => setDragX(0))
       return
     }
     swipeBusyRef.current = true
     // 旧月沿滑动方向滑出并淡出
-    await withAnimation(Animation.easeIn(0.16), () => setDragX(delta > 0 ? -380 : 380))
+    await withAnimation(Animation.easeOut(0.18), () => setDragX(delta > 0 ? -340 : 340))
     shiftMonth(delta)
     // 新月从另一侧就位，再弹簧滑入
-    setDragX(delta > 0 ? 380 : -380)
-    await withAnimation(Animation.spring({ duration: 0.42, bounce: 0.18 }), () => setDragX(0))
+    setDragX(delta > 0 ? 340 : -340)
+    await withAnimation(Animation.spring({ duration: 0.38, bounce: 0.12 }), () => setDragX(0))
     swipeBusyRef.current = false
   }
 
@@ -512,7 +514,7 @@ export default function CalendarPage(
             <VStack spacing={0} alignment="center" frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
               {/* 顶部：菜单 / 年月标题 / 铅笔 */}
               <ZStack frame={{ maxWidth: "infinity" }} padding={{ horizontal: 14, top: 2, bottom: 10 }}>
-                <VStack alignment="center" spacing={0} offset={{ x: dragX * 0.22, y: 0 }} opacity={1 - Math.min(Math.abs(dragX) / 380, 0.35)}>
+                <VStack alignment="center" spacing={0}>
                   <Text font={13} fontWeight="bold" foregroundStyle={C.gold} lineLimit={1}>
                     {`${viewYear}`}
                   </Text>
@@ -566,21 +568,7 @@ export default function CalendarPage(
                   frame={{ maxWidth: "infinity" }}
                   background={{ style: C.card, shape: { type: "rect", cornerRadius: 18 } }}
                   offset={{ x: dragX, y: 0 }}
-                  opacity={1 - Math.min(Math.abs(dragX) / 520, 0.45)}
-                  scaleEffect={1 - Math.min(Math.abs(dragX) / 2600, 0.035)}
-                  transformEffect={(() => {
-                    const rad = (dragX / 130) * 0.012
-                    return { a: Math.cos(rad), b: Math.sin(rad), c: -Math.sin(rad), d: Math.cos(rad) }
-                  })()}
-                  overlay={
-                    Math.abs(dragX) > 4 ? (
-                      <RoundedRectangle
-                        cornerRadius={18}
-                        stroke={{ shapeStyle: C.gold, strokeStyle: { lineWidth: 1.4 } }}
-                        opacity={Math.min(Math.abs(dragX) / 130, 1) * 0.55}
-                      />
-                    ) : undefined
-                  }
+                  opacity={1 - Math.min(Math.abs(dragX) / 640, 0.4)}
                 >
                   <MonthGrid cells={cells} metrics={metrics} onTap={editing ? onTapDay : undefined} />
 

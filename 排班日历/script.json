@@ -2,7 +2,7 @@
   "name": "排班日历",
   "icon": "calendar",
   "color": "#3AA8A2",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "entry": "index.tsx",
   "description": "Lunar calendar with editable work-shift schedule, month drawer with JIANLIBAO wordmark, auto-advance day selection, and a matching home screen widget. Follows system light/dark appearance.",
   "localizedNames": {
