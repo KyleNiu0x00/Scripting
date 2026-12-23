@@ -7,7 +7,7 @@
  * 下半部留白内嵌「健力宝」鎏金宋体字标。点遮罩或选月份即关闭。
  */
 
-import { Button, HStack, RoundedRectangle, Spacer, Text, VStack, ZStack } from "scripting"
+import { Button, HStack, Image, RoundedRectangle, Spacer, Text, VStack, ZStack } from "scripting"
 
 import { C } from "./theme"
 
@@ -91,19 +91,37 @@ function BrandMark() {
   )
 }
 
+function BackupButton({ icon, label, danger, action }: { icon: string; label: string; danger?: boolean; action: () => void }) {
+  return (
+    <Button action={action}>
+      <HStack
+        spacing={5}
+        alignment="center"
+        frame={{ width: CELL_W, height: 40 }}
+        background={{ style: danger ? C.goldSoftBg : C.drawerCell, shape: { type: "rect", cornerRadius: 12 } }}
+        overlay={danger ? <RoundedRectangle cornerRadius={12} stroke={{ shapeStyle: C.gold, strokeStyle: { lineWidth: 1.2 } }} /> : undefined}
+      >
+        <Spacer minLength={0} />
+        <Image systemName={icon} font={13} fontWeight="semibold" foregroundStyle={C.gold} />
+        <Text font={13} fontWeight="semibold" foregroundStyle={C.text} lineLimit={1}>{label}</Text>
+        <Spacer minLength={0} />
+      </HStack>
+    </Button>
+  )
+}
+
 export function MonthDrawer({
-  year,
-  month,
-  counts,
-  onPick,
-  onClose,
+  year, month, counts, onPick, onClose, onBackup, onRestore, backupStatus, confirmRestore,
 }: {
   year: number
   month: number
-  /** counts[m] = 该年 m 月已排天数 */
   counts: number[]
   onPick: (month: number) => void
   onClose: () => void
+  onBackup: () => void
+  onRestore: () => void
+  backupStatus: string
+  confirmRestore: boolean
 }) {
   const rows: number[][] = []
   for (let i = 0; i < 12; i += 2) rows.push([i, i + 1])
@@ -149,8 +167,19 @@ export function MonthDrawer({
             ))}
           </VStack>
 
+          {/* 备份 / 还原 JSON 文件 */}
+          <VStack spacing={8} frame={{ width: INNER_W }} padding={{ top: 18 }}>
+            <HStack spacing={10} frame={{ width: INNER_W }}>
+              <BackupButton icon="square.and.arrow.up" label="备份排班" action={onBackup} />
+              <BackupButton icon="square.and.arrow.down" label={confirmRestore ? "确认还原" : "还原排班"} danger={confirmRestore} action={onRestore} />
+            </HStack>
+            {backupStatus ? (
+              <Text font={11} foregroundStyle={C.textSub} multilineTextAlignment="center" lineLimit={2}>{backupStatus}</Text>
+            ) : null}
+          </VStack>
+
           {/* 下方留白 → 内嵌字标 */}
-          <Spacer minLength={20} />
+          <Spacer minLength={16} />
           <BrandMark />
         </VStack>
 

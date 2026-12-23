@@ -26,9 +26,15 @@ import {
 } from "scripting"
 
 import { C } from "./theme"
+
+// Data / DocumentPicker / FileManager 是 Scripting 全局对象，不能从 "scripting" 导入
+// （导入得到 undefined，调用即抛错——1.4.1 备份失败的真因）
+declare const Data: any
+declare const DocumentPicker: any
+declare const FileManager: any
 import { MonthDrawer } from "./drawer"
 import { buildMonthDays, DayCell, GridMetrics, MonthGrid } from "./grid"
-import { applyPattern, countsByMonth, dateKey, daysInMonth, fromKey, loadShifts, logShift, monthStats, nextSelectionKey, swipeMonthDelta, saveShifts, SHIFTS, SHIFT_MAP, ShiftId } from "./shifts"
+import { applyPattern, backupFileName, countsByMonth, dateKey, daysInMonth, fromKey, loadShifts, logShift, monthStats, nextSelectionKey, parseBackup, serializeBackup, swipeMonthDelta, saveShifts, SHIFTS, SHIFT_MAP, ShiftId } from "./shifts"
 import { toLunar, WEEKDAY_CN } from "./lunar"
 
 const MONTH_CN = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"]
@@ -94,6 +100,9 @@ export default function CalendarPage(
   const [cyclePattern, setCyclePattern] = useState<ShiftId[]>(["day", "mid", "mid", "rest"])
   const [moreOpen, setMoreOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [backupStatus, setBackupStatus] = useState("")
+  const [confirmRestore, setConfirmRestore] = useState(false)
+  const pendingRestoreRef = useRef<Record<string, ShiftId> | null>(null)
   const [confirmClearMonth, setConfirmClearMonth] = useState(false)
   const [confirmClearAll, setConfirmClearAll] = useState(false)
   const [confirmCycle, setConfirmCycle] = useState(false)
@@ -179,6 +188,67 @@ export default function CalendarPage(
       const lastDay = new Date(viewYear, month + 1, 0).getDate()
       const day = Math.min(fromKey(selectedRef.current).getDate(), lastDay)
       selectKey(dateKey(new Date(viewYear, month, day)))
+    }
+  }
+
+  /** 备份：导出 JSON 文件到「文件」App，用户自己选保存位置 */
+  async function backupToFile() {
+    try {
+      const today = dateKey(new Date())
+      const text = serializeBackup(shiftsRef.current, today)
+      const data = Data.fromString(text)
+      if (!data) throw new Error("encode")
+      const result = await DocumentPicker.exportFiles({
+        files: [{ data, name: backupFileName(today) }],
+      })
+      if (result && result.length > 0) {
+        setBackupStatus(`已备份 ${Object.keys(shiftsRef.current).length} 天到 ${backupFileName(today)}`)
+        logShift("backup-file", `${Object.keys(shiftsRef.current).length} days`)
+      } else {
+        setBackupStatus("已取消备份")
+      }
+      setConfirmRestore(false)
+      pendingRestoreRef.current = null
+    } catch (e) {
+      setBackupStatus(`备份失败：${(e as any)?.message ?? e}`)
+    }
+  }
+
+  /**
+   * 还原：选 JSON 文件 → 校验 → 两段确认覆盖。
+   * 第一次点选文件并校验，第二次点「确认还原」才真正替换。
+   */
+  async function restoreFromFile() {
+    if (confirmRestore && pendingRestoreRef.current) {
+      const shifts = pendingRestoreRef.current
+      commit(shifts)
+      pendingRestoreRef.current = null
+      setConfirmRestore(false)
+      setBackupStatus(`已还原 ${Object.keys(shifts).length} 天排班`)
+      logShift("restore-file", `${Object.keys(shifts).length} days`)
+      return
+    }
+    try {
+      const paths = await DocumentPicker.pickFiles({ types: ["public.json"] })
+      if (!paths || paths.length === 0) {
+        setBackupStatus("已取消还原")
+        return
+      }
+      const text = await FileManager.readAsString(paths[0])
+      const parsed = parseBackup(text)
+      if (!parsed.ok) {
+        setBackupStatus(parsed.error)
+        pendingRestoreRef.current = null
+        setConfirmRestore(false)
+        return
+      }
+      pendingRestoreRef.current = parsed.shifts
+      setConfirmRestore(true)
+      setBackupStatus(`备份含 ${parsed.count} 天排班，再点「确认还原」覆盖现有排班`)
+    } catch (e) {
+      setBackupStatus(`还原失败：${(e as any)?.message ?? e}`)
+      pendingRestoreRef.current = null
+      setConfirmRestore(false)
     }
   }
 
@@ -574,14 +644,39 @@ export default function CalendarPage(
         }}
       </GeometryReader>
 
-      {/* 左侧月份抽屉（1–12 月 + 健力宝字标） */}
+      {/* 回到今天：不在本月时浮现的鎏金胶囊 */}
+      {viewYear !== now.getFullYear() || viewMonth !== now.getMonth() ? (
+        <VStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} padding={{ bottom: editing ? 214 : 46 }}>
+          <Spacer />
+          <Button action={goToday}>
+            <HStack
+              spacing={6}
+              alignment="center"
+              padding={{ horizontal: 16, vertical: 9 }}
+              background={{ style: C.gold, shape: { type: "rect", cornerRadius: 999 } }}
+              shadow={{ color: "rgba(169,130,47,0.35)", radius: 10, x: 0, y: 4 }}
+            >
+              <Image systemName="calendar" font={13} fontWeight="semibold" foregroundStyle="#FFFFFF" />
+              <Text font={13} fontWeight="semibold" foregroundStyle="#FFFFFF" lineLimit={1}>
+                回到今天
+              </Text>
+            </HStack>
+          </Button>
+        </VStack>
+      ) : null}
+
+      {/* 左侧月份抽屉（1–12 月 + 健力宝字标 + 备份还原） */}
       {drawerOpen ? (
         <MonthDrawer
           year={viewYear}
           month={viewMonth}
           counts={drawerCounts}
           onPick={pickMonth}
-          onClose={() => setDrawerOpen(false)}
+          onClose={() => { setDrawerOpen(false); setConfirmRestore(false); pendingRestoreRef.current = null }}
+          onBackup={() => { void backupToFile() }}
+          onRestore={() => { void restoreFromFile() }}
+          backupStatus={backupStatus}
+          confirmRestore={confirmRestore}
         />
       ) : null}
     </ZStack>

@@ -159,3 +159,48 @@ export function shiftOf(shifts: Record<string, ShiftId>, date: Date): ShiftDef |
   const id = shifts[dateKey(date)]
   return id ? SHIFT_MAP[id] : undefined
 }
+
+/** 备份文件格式标识，还原时校验，防止选错文件覆盖排班 */
+export const BACKUP_APP = "shift-calendar"
+export const BACKUP_VERSION = 1
+
+/** 排班 → 备份 JSON 文本（键排序，同一份数据导出一致） */
+export function serializeBackup(shifts: Record<string, ShiftId>, exportedAt: string): string {
+  const sorted: Record<string, ShiftId> = {}
+  for (const k of Object.keys(shifts).sort()) {
+    if (isValidKey(k)) sorted[k] = shifts[k]
+  }
+  return JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, exportedAt, shifts: sorted }, null, 2)
+}
+
+/** 备份文件名：排班备份-2026-12-23.json */
+export function backupFileName(date: string): string {
+  return `排班备份-${date}.json`
+}
+
+export type BackupParse =
+  | { ok: true; shifts: Record<string, ShiftId>; count: number }
+  | { ok: false; error: string }
+
+/** 解析备份文件：格式/版本不对或无有效排班一律拒绝，坏数据绝不覆盖现有排班 */
+export function parseBackup(text: string | null | undefined): BackupParse {
+  if (!text || !text.trim()) return { ok: false, error: "文件是空的" }
+  let data: any
+  try {
+    data = JSON.parse(text)
+  } catch {
+    return { ok: false, error: "这个文件不是排班备份" }
+  }
+  if (!data || data.app !== BACKUP_APP || typeof data.shifts !== "object" || data.shifts === null) {
+    return { ok: false, error: "这个文件不是排班备份" }
+  }
+  if (data.version !== BACKUP_VERSION) return { ok: false, error: `备份版本不支持（v${data.version}）` }
+  const out: Record<string, ShiftId> = {}
+  for (const k of Object.keys(data.shifts)) {
+    const v = data.shifts[k]
+    if (isValidKey(k) && (v === "day" || v === "mid" || v === "night" || v === "rest")) out[k] = v
+  }
+  const count = Object.keys(out).length
+  if (count === 0) return { ok: false, error: "备份里没有有效排班" }
+  return { ok: true, shifts: out, count }
+}
