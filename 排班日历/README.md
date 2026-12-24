@@ -62,6 +62,8 @@
 
 本脚本采用 [GNU General Public License v3.0 only（GPL-3.0-only）](LICENSE)：任何人可复制、修改、分发和商用，但分发衍生作品时必须同样以 GPL-3.0-only 开源并提供源码。
 
+Copyright (c) 2026 KyleNiu
+
 ## 作者
 
 KyleNiu · https://github.com/KyleNiu0x00
