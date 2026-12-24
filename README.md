@@ -18,6 +18,12 @@
 - API Key、账号密码均在手机本地设置中填写，源码不含任何 Key
 - 天气日程小组件新版、今日油价、中国电信已从发布清单移除，仅保留源码备份，不再打包发布
 
+## 开源许可
+
+- 根目录 [LICENSE](LICENSE) 为 GNU General Public License v3.0 only（GPL-3.0-only），适用于 KyleNiu 自有脚本：天气日程小组件数据版、排班日历、天气日程小组件新版（各自文件夹内另附同一 LICENSE）。任何人可复制、修改、分发和商用，但分发衍生作品时必须同样以 GPL-3.0-only 开源并提供源码
+- 今日油价（原作者 BlackCCCat）、中国电信（原作者 ByteValley）为他人作品，仅保留源码备份，权利归原作者，不适用本仓库的 GPL 许可
+- 以后新增的自有脚本默认采用 GPL-3.0-only：脚本文件夹内放 GPLv3 全文 LICENSE，README 写明开源许可段落
+
 ## 作者
 
 KyleNiu · https://github.com/KyleNiu0x00
