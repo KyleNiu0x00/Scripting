@@ -18,6 +18,16 @@
         "schedule",
         "widget"
       ]
+    },
+    {
+      "slug": "little-decision",
+      "path": "小决定",
+      "tags": [
+        "decision",
+        "random",
+        "game",
+        "tools"
+      ]
     }
   ]
 }
