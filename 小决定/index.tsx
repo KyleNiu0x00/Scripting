@@ -10,7 +10,7 @@ async function run() {
   try {
     await Script.requestAccess(["fileSystem"])
   } catch {}
-  await Navigation.present(<App />)
+  await Navigation.present({ element: <App />, modalPresentationStyle: "fullScreen" })
   Script.exit()
 }
 

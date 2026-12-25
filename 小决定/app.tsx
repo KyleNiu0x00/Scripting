@@ -374,7 +374,7 @@ function Settings({
         <VStack spacing={2} frame={{ maxWidth: "infinity" }} padding={{ horizontal: 16, bottom: 10 }}>
           <BrandMark dark={pal.dark} subColor={pal.sub} />
           <Text font={12} foregroundStyle={pal.faint} multilineTextAlignment="center" frame={{ maxWidth: "infinity" }}>
-            {L("小决定 1.4.0 · 18 种玩法，纠结时选一下", "小決定 1.4.0 · 18 種玩法，糾結時選一下", "Little Decision 1.4.0 · 18 ways to decide")}
+            {L("小决定 1.4.1 · 18 种玩法，纠结时选一下", "小決定 1.4.1 · 18 種玩法，糾結時選一下", "Little Decision 1.4.1 · 18 ways to decide")}
           </Text>
         </VStack>
       </VStack>
