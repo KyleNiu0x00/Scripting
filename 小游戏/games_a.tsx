@@ -76,6 +76,7 @@ export function makeMineBoard(
     let near = 0
     for (let dr = -1; dr <= 1; dr++)
       for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue
         const rr = r + dr
         const cc = c + dc
         if (rr >= 0 && rr < rows && cc >= 0 && cc < cols && board[rr * cols + cc].mine) near++
@@ -107,6 +108,21 @@ export function openMineCell(board: MineCell[], rows: number, cols: number, inde
   return next
 }
 
+/**
+ * 长按/插旗模式切换旗子（纯函数）：未开格插/拔旗返回新棋盘；
+ * 已开格、越界、胜负已定（status 非 playing）返回 null 表示无效。
+ */
+export function toggleMineFlag(
+  board: MineCell[],
+  index: number,
+  status: "playing" | "won" | "lost",
+): MineCell[] | null {
+  if (status !== "playing") return null
+  const cell = board[index]
+  if (!cell || cell.open) return null
+  return board.map((c, i) => (i === index ? { ...c, flag: !c.flag } : c))
+}
+
 /** 胜利判定：所有非雷格都已打开 */
 export function isMineWin(board: MineCell[], mines: number): boolean {
   return board.filter((c) => c.open && !c.mine).length >= board.length - mines
@@ -130,6 +146,15 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
   const [seconds, setSeconds] = useState(0)
   const [newRecord, setNewRecord] = useState(false)
   const startAtRef = useRef(0)
+  // 连点锁：state 更新未渲染前，第二次点击的闭包还是旧 status/started，
+  // 可能穿透到胜负后继续操作或重复布雷；用 ref 同步拦截
+  const statusRef = useRef<"playing" | "won" | "lost">("playing")
+  const startedRef = useRef(false)
+  // 棋盘/模式镜像 ref：长按与点按连发快于重渲染时不吃旧闭包
+  const boardRef = useRef<MineCell[]>(board)
+  const modeRef = useRef<"dig" | "flag">("dig")
+  // 长按插旗后松手可能紧跟一次 tap，用时间戳抑制，避免刚插旗就被挖开
+  const longPressRef = useRef<{ index: number; at: number }>({ index: -1, at: 0 })
   const [bestEasy, setBestEasy] = useSavedState("best.mines.easy", 0)
   const [bestMid, setBestMid] = useSavedState("best.mines.mid", 0)
   const [bestHard, setBestHard] = useSavedState("best.mines.hard", 0)
@@ -149,8 +174,15 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
   function restart(nextLevel: MineLevel = level) {
     const c = MINE_LEVELS[nextLevel]
     setLevel(nextLevel)
-    setBoard(Array.from({ length: c.rows * c.cols }, () => ({ mine: false, open: false, flag: false, near: 0 })))
+    const fresh = Array.from({ length: c.rows * c.cols }, () => ({ mine: false, open: false, flag: false, near: 0 }))
+    boardRef.current = fresh
+    modeRef.current = "dig"
+    longPressRef.current = { index: -1, at: 0 }
+    setBoard(fresh)
     setStarted(false)
+    startedRef.current = false
+    statusRef.current = "playing"
+    setMode("dig")
     setStatus("playing")
     setBoomIndex(-1)
     setSeconds(0)
@@ -158,35 +190,58 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
     feedback("tap")
   }
 
+  function applyBoard(next: MineCell[]) {
+    boardRef.current = next
+    setBoard(next)
+  }
+
+  /** 长按格子插旗/拔旗（Kyle 手势化）：与插旗模式点按同一逻辑 */
+  function longPressCell(index: number) {
+    const next = toggleMineFlag(boardRef.current, index, statusRef.current)
+    if (!next) return
+    longPressRef.current = { index, at: Date.now() }
+    applyBoard(next)
+    feedback("tap")
+  }
+
   function tapCell(index: number) {
-    if (status !== "playing") return
-    const cell = board[index]
+    if (statusRef.current !== "playing") return
+    // 长按刚插完旗，松手紧跟的 tap 不能把这格挖开
+    if (longPressRef.current.index === index && Date.now() - longPressRef.current.at < 600) return
+    const cur = boardRef.current
+    const cell = cur[index]
     if (!cell || cell.open) return
-    if (mode === "flag") {
-      setBoard(board.map((c, i) => (i === index ? { ...c, flag: !c.flag } : c)))
-      feedback("tap")
+    if (modeRef.current === "flag") {
+      const next = toggleMineFlag(cur, index, statusRef.current)
+      if (next) {
+        applyBoard(next)
+        feedback("tap")
+      }
       return
     }
     if (cell.flag) return
-    let base = board
-    if (!started) {
+    let base = cur
+    if (!startedRef.current) {
       base = makeMineBoard(cfg.rows, cfg.cols, cfg.mines, index).map((c, i) => ({
         ...c,
-        flag: board[i].flag && i !== index,
+        flag: cur[i].flag && i !== index,
       }))
       setStarted(true)
+      startedRef.current = true
       startAtRef.current = Date.now()
     }
     if (base[index].mine) {
-      setBoard(base.map((c) => (c.mine ? { ...c, open: true, flag: false } : c)))
+      applyBoard(base.map((c) => (c.mine ? { ...c, open: true, flag: false } : c)))
       setBoomIndex(index)
+      statusRef.current = "lost"
       setStatus("lost")
       feedback("boom")
       return
     }
     const next = openMineCell(base, cfg.rows, cfg.cols, index)
     if (isMineWin(next, cfg.mines)) {
-      setBoard(next.map((c) => (c.mine ? { ...c, flag: true } : c)))
+      applyBoard(next.map((c) => (c.mine ? { ...c, flag: true } : c)))
+      statusRef.current = "won"
       setStatus("won")
       const elapsed = Math.max(1, Math.round((Date.now() - startAtRef.current) / 1000))
       setSeconds(elapsed)
@@ -196,7 +251,7 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
       }
       feedback("win")
     } else {
-      setBoard(next)
+      applyBoard(next)
       feedback("tap")
     }
   }
@@ -209,9 +264,9 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
     <Screen pal={pal} title={L("扫雷", "掃雷", "Minesweeper")} onBack={onBack}>
       <GlassCard pal={pal} padding={12}>
         <HStack spacing={8} alignment="center" frame={{ maxWidth: "infinity" }}>
-          <Chip pal={pal} title={L("初级", "初級", "Easy")} selected={level === "easy"} action={() => restart("easy")} />
-          <Chip pal={pal} title={L("中级", "中級", "Medium")} selected={level === "mid"} action={() => restart("mid")} />
-          <Chip pal={pal} title={L("高级", "高級", "Hard")} selected={level === "hard"} action={() => restart("hard")} />
+          <Chip pal={pal} title={L("初级", "初級", "Easy")} selected={level === "easy"} action={() => level !== "easy" && restart("easy")} />
+          <Chip pal={pal} title={L("中级", "中級", "Medium")} selected={level === "mid"} action={() => level !== "mid" && restart("mid")} />
+          <Chip pal={pal} title={L("高级", "高級", "Hard")} selected={level === "hard"} action={() => level !== "hard" && restart("hard")} />
           <Spacer />
           <Text font={13} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1}>
             {`${cfg.rows}×${cfg.cols} · ${cfg.mines}`}
@@ -220,24 +275,24 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
         <HStack spacing={8} alignment="center" frame={{ maxWidth: "infinity" }} padding={{ horizontal: 2 }}>
           <HStack spacing={5} alignment="center">
             <Image systemName="flag.fill" font={14} foregroundStyle="#FF5C5C" />
-            <Text font={16} fontWeight="bold" foregroundStyle={pal.text} lineLimit={1}>
+            <Text font={16} fontWeight="bold" foregroundStyle={pal.text} lineLimit={1} minScaleFactor={0.7}>
               {String(remaining)}
             </Text>
           </HStack>
           <HStack spacing={5} alignment="center">
             <Image systemName="timer" font={14} foregroundStyle={pal.sub} />
-            <Text font={16} fontWeight="bold" foregroundStyle={pal.text} lineLimit={1}>
+            <Text font={16} fontWeight="bold" foregroundStyle={pal.text} lineLimit={1} minScaleFactor={0.7}>
               {fmtTime(seconds)}
             </Text>
           </HStack>
           {best > 0 ? (
-            <Text font={13} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1}>
+            <Text font={13} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1} minScaleFactor={0.7}>
               {L(`最快 ${fmtTime(best)}`, `最快 ${fmtTime(best)}`, `Best ${fmtTime(best)}`)}
             </Text>
           ) : null}
           <Spacer />
-          <Chip pal={pal} title={L("挖掘", "挖掘", "Dig")} selected={mode === "dig"} action={() => setMode("dig")} />
-          <Chip pal={pal} title={L("插旗", "插旗", "Flag")} selected={mode === "flag"} action={() => setMode("flag")} />
+          <Chip pal={pal} title={L("挖掘", "挖掘", "Dig")} selected={mode === "dig"} action={() => { modeRef.current = "dig"; setMode("dig") }} />
+          <Chip pal={pal} title={L("插旗", "插旗", "Flag")} selected={mode === "flag"} action={() => { modeRef.current = "flag"; setMode("flag") }} />
         </HStack>
         <VStack frame={{ maxWidth: "infinity", height: boardFrameH }}>
           <GeometryReader>
@@ -287,15 +342,30 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
                           key={index}
                           frame={{ width: cellSize, height: cellSize }}
                           background={{ style: bg, shape: { type: "rect", cornerRadius: radius } }}
-                          overlay={<HitLayer action={() => tapCell(index)} radius={radius} />}
+                          overlay={
+                            // 整面手势层：点按挖掘/插旗，长按 350ms 插旗/拔旗；定死宽高铺满整格
+                            <VStack
+                              frame={{ width: cellSize, height: cellSize }}
+                              background={{ style: "rgba(0,0,0,0.001)", shape: { type: "rect", cornerRadius: radius } }}
+                              onTapGesture={() => tapCell(index)}
+                              onLongPressGesture={{ minDuration: 350, perform: () => longPressCell(index) }}
+                            >
+                              <Text font={1} foregroundStyle="rgba(0,0,0,0)" lineLimit={1} frame={{ width: cellSize, height: cellSize }}>
+                                ·
+                              </Text>
+                            </VStack>
+                          }
                         >
+                          {/* 子内容必须铺满整格：overlay 点击层只撑到子内容大小（华容道真机实测只有文字能点） */}
                           <Text
                             font={Math.max(11, Math.floor(cellSize * 0.55))}
                             fontWeight="bold"
-                            foregroundStyle={fg}
+                            foregroundStyle={label ? fg : "rgba(0,0,0,0)"}
                             lineLimit={1}
+                            multilineTextAlignment="center"
+                            frame={{ width: cellSize, height: cellSize }}
                           >
-                            {label}
+                            {label || "·"}
                           </Text>
                         </VStack>
                       )
@@ -339,9 +409,9 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
       <Hint
         pal={pal}
         text={L(
-          "第一次点开一定安全，数字是周围 8 格里的雷数；切到「插旗」标记可疑格子。初级 9×9/10 雷，中级 12×12/24 雷，高级 18×14/40 雷。",
-          "第一次點開一定安全，數字是周圍 8 格裡的雷數；切到「插旗」標記可疑格子。初級 9×9/10 雷，中級 12×12/24 雷，高級 18×14/40 雷。",
-          "Your first tap is always safe. Numbers count neighboring mines; switch to Flag to mark suspects. Easy 9×9/10, Medium 12×12/24, Hard 18×14/40.",
+          "操作说明：点按挖掘，长按格子插旗/拔旗（也可切到「插旗」点按）。第一次点开一定安全，数字是周围 8 格里的雷数。初级 9×9/10 雷，中级 12×12/24 雷，高级 18×14/40 雷。",
+          "操作說明：點按挖掘，長按格子插旗/拔旗（也可切到「插旗」點按）。第一次點開一定安全，數字是周圍 8 格裡的雷數。初級 9×9/10 雷，中級 12×12/24 雷，高級 18×14/40 雷。",
+          "How to play: tap to dig, long-press a cell to flag/unflag (or switch to Flag and tap). Your first tap is always safe; numbers count neighboring mines. Easy 9×9/10, Medium 12×12/24, Hard 18×14/40.",
         )}
       />
     </Screen>
@@ -353,6 +423,14 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
 // ============================================================
 
 export type Dir2048 = "up" | "down" | "left" | "right"
+
+/** 滑动位移判方向（纯函数）：主轴决定方向，未过阈值返回 null */
+export function swipeDir2048(dx: number, dy: number, threshold = 24): Dir2048 | null {
+  const ax = Math.abs(dx)
+  const ay = Math.abs(dy)
+  if (Math.max(ax, ay) < threshold) return null
+  return ax > ay ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up"
+}
 
 /** 单行向左滑动合并：去零、相邻相等合并一次、补零。返回新行与合并得分 */
 export function slideLine2048(line: number[]): { line: number[]; gained: number } {
@@ -450,9 +528,18 @@ export function G2048Game({ lang, pal, feedback, onBack }: Props) {
   const [prev, setPrev] = useState<{ board: number[]; score: number } | null>(null)
   const [reached, setReached] = useState(false)
   const over = !canMove2048(board)
+  // 手势连滑快于重渲染，board/score/reached 走 ref 同步判定，防丢步/串盘
+  const boardRef = useRef(board)
+  const scoreRef = useRef(score)
+  const reachedRef = useRef(reached)
+  const swipeFiredRef = useRef(false)
 
   function restart() {
-    setBoard(freshBoard2048())
+    const fresh = freshBoard2048()
+    boardRef.current = fresh
+    scoreRef.current = 0
+    reachedRef.current = false
+    setBoard(fresh)
     setScore(0)
     setPrev(null)
     setReached(false)
@@ -460,19 +547,26 @@ export function G2048Game({ lang, pal, feedback, onBack }: Props) {
   }
 
   function move(dir: Dir2048) {
-    if (over) return
-    const res = move2048(board, dir)
+    const cur = boardRef.current
+    if (!canMove2048(cur)) {
+      feedback("error")
+      return
+    }
+    const res = move2048(cur, dir)
     if (!res.moved) {
       feedback("error")
       return
     }
     const next = spawnTile2048(res.board)
-    const nextScore = score + res.gained
-    setPrev({ board, score })
+    const nextScore = scoreRef.current + res.gained
+    setPrev({ board: cur, score: scoreRef.current })
+    boardRef.current = next
+    scoreRef.current = nextScore
     setBoard(next)
     setScore(nextScore)
     if (nextScore > best) setBest(nextScore)
-    if (!reached && hasTile2048(next)) {
+    if (!reachedRef.current && hasTile2048(next)) {
+      reachedRef.current = true
       setReached(true)
       feedback("win")
     } else if (!canMove2048(next)) {
@@ -487,9 +581,12 @@ export function G2048Game({ lang, pal, feedback, onBack }: Props) {
       feedback("error")
       return
     }
+    boardRef.current = prev.board
+    scoreRef.current = prev.score
+    reachedRef.current = hasTile2048(prev.board)
     setBoard(prev.board)
     setScore(prev.score)
-    setReached(hasTile2048(prev.board))
+    setReached(reachedRef.current)
     setPrev(null)
     feedback("tap")
   }
@@ -507,21 +604,20 @@ export function G2048Game({ lang, pal, feedback, onBack }: Props) {
       <Text font={12} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1}>
         {label}
       </Text>
-      <Text font={20} fontWeight="bold" foregroundStyle={pal.text} lineLimit={1}>
+      <Text font={20} fontWeight="bold" foregroundStyle={pal.text} lineLimit={1} minScaleFactor={0.6}>
         {String(value)}
       </Text>
     </VStack>
   )
 
-  const dirBtn = (icon: string, dir: Dir2048) => (
-    <VStack
-      frame={{ width: 64, height: 64 }}
-      background={{ style: pal.chip, shape: { type: "rect", cornerRadius: 20 } }}
-      overlay={<HitLayer action={() => move(dir)} radius={20} />}
-    >
-      <Image systemName={icon} font={24} fontWeight="bold" foregroundStyle={pal.text} />
-    </VStack>
-  )
+  // 手势操作（Kyle 指定）：棋盘上滑动，滑过 24pt 立即走一步，一次滑动只走一步
+  const swipe = (details: any) => {
+    if (swipeFiredRef.current) return
+    const dir = swipeDir2048(details.translation.width, details.translation.height)
+    if (!dir) return
+    swipeFiredRef.current = true
+    move(dir)
+  }
 
   return (
     <Screen pal={pal} title="2048" onBack={onBack}>
@@ -532,7 +628,7 @@ export function G2048Game({ lang, pal, feedback, onBack }: Props) {
           <Spacer />
           <Chip pal={pal} title={L("撤销", "撤銷", "Undo")} selected={!!prev} action={undo} />
         </HStack>
-        <VStack frame={{ maxWidth: "infinity", height: boardFrameH }}>
+        <VStack frame={{ maxWidth: "infinity", height: boardFrameH }} onDragGesture={{ minDistance: 12, onChanged: swipe, onEnded: () => { swipeFiredRef.current = false } }}>
           <GeometryReader>
           {(proxy) => {
             const cellSize = Math.max(40, Math.min(cap, Math.floor((proxy.size.width - 3 * spacing) / 4)))
@@ -569,15 +665,6 @@ export function G2048Game({ lang, pal, feedback, onBack }: Props) {
           }}
           </GeometryReader>
         </VStack>
-        <VStack spacing={10} alignment="center" frame={{ maxWidth: "infinity" }}>
-          {dirBtn("chevron.up", "up")}
-          <HStack spacing={10}>
-            {dirBtn("chevron.left", "left")}
-            <VStack frame={{ width: 64, height: 64 }} />
-            {dirBtn("chevron.right", "right")}
-          </HStack>
-          {dirBtn("chevron.down", "down")}
-        </VStack>
         <ResultBanner
           pal={pal}
           text={
@@ -604,9 +691,9 @@ export function G2048Game({ lang, pal, feedback, onBack }: Props) {
       <Hint
         pal={pal}
         text={L(
-          "点方向按钮滑动全部方块，相同数字相撞合并翻倍；每步随机生成一个 2 或 4。撤销只能退一步。",
-          "點方向按鈕滑動全部方塊，相同數字相撞合併翻倍；每步隨機生成一個 2 或 4。撤銷只能退一步。",
-          "Tap a direction to slide all tiles; equal numbers merge and double. A 2 or 4 spawns each move. Undo goes back one step.",
+          "操作说明：在棋盘上上下左右滑动，全部方块朝滑动方向移动，相同数字相撞合并翻倍；每步随机生成一个 2 或 4。撤销只能退一步。",
+          "操作說明：在棋盤上上下左右滑動，全部方塊朝滑動方向移動，相同數字相撞合併翻倍；每步隨機生成一個 2 或 4。撤銷只能退一步。",
+          "How to play: swipe up, down, left or right on the board to slide all tiles; equal numbers merge and double. A 2 or 4 spawns each move. Undo goes back one step.",
         )}
       />
     </Screen>
@@ -627,6 +714,14 @@ const SNAKE_DELTAS: Record<SnakeDir, SnakePoint> = {
   down: { x: 0, y: 1 },
   left: { x: -1, y: 0 },
   right: { x: 1, y: 0 },
+}
+
+/** 滑动位移判转向（纯函数）：主轴决定方向，未过阈值返回 null */
+export function snakeSwipeDir(dx: number, dy: number, threshold = 24): SnakeDir | null {
+  const ax = Math.abs(dx)
+  const ay = Math.abs(dy)
+  if (Math.max(ax, ay) < threshold) return null
+  return ax > ay ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up"
 }
 
 export function isOppositeDir(a: SnakeDir, b: SnakeDir): boolean {
@@ -692,6 +787,12 @@ export function SnakeGame({ lang, pal, feedback, onBack }: Props) {
   const dirRef = useRef<SnakeDir>("right")
   const nextDirRef = useRef<SnakeDir>("right")
   const scoreRef = useRef(0)
+  // interval 闭包不随 best/feedback 变化重建，用 ref 读最新值：
+  // 否则破纪录后每次吃食都重复写存档、音效开关也可能是旧的
+  const bestRef = useRef(best)
+  bestRef.current = Math.max(bestRef.current, best)
+  const feedbackRef = useRef(feedback)
+  feedbackRef.current = feedback
 
   const foods = Math.floor(score / 10)
   const intervalMs = Math.max(90, 220 - foods * 6)
@@ -704,21 +805,27 @@ export function SnakeGame({ lang, pal, feedback, onBack }: Props) {
       const res = stepSnake(snakeRef.current, dirRef.current, foodRef.current, SNAKE_SIZE)
       if (res.dead) {
         setStatus("over")
-        if (scoreRef.current > best) setBest(scoreRef.current)
-        feedback("boom")
+        if (scoreRef.current > bestRef.current) {
+          bestRef.current = scoreRef.current
+          setBest(scoreRef.current)
+        }
+        feedbackRef.current("boom")
         return
       }
       snakeRef.current = res.snake
       if (res.ate) {
         scoreRef.current += 10
         setScore(scoreRef.current)
-        if (scoreRef.current > best) setBest(scoreRef.current)
+        if (scoreRef.current > bestRef.current) {
+          bestRef.current = scoreRef.current
+          setBest(scoreRef.current)
+        }
         foodRef.current = randomFood(res.snake, SNAKE_SIZE)
         if (!foodRef.current) {
           setStatus("won")
-          feedback("win")
+          feedbackRef.current("win")
         } else {
-          feedback("pop")
+          feedbackRef.current("pop")
         }
       }
       setTick((t) => t + 1)
@@ -758,15 +865,15 @@ export function SnakeGame({ lang, pal, feedback, onBack }: Props) {
   const snake = snakeRef.current
   const food = foodRef.current
 
-  const dirBtn = (icon: string, dir: SnakeDir) => (
-    <VStack
-      frame={{ width: 64, height: 64 }}
-      background={{ style: pal.chip, shape: { type: "rect", cornerRadius: 20 } }}
-      overlay={<HitLayer action={() => turn(dir)} radius={20} />}
-    >
-      <Image systemName={icon} font={24} fontWeight="bold" foregroundStyle={pal.text} />
-    </VStack>
-  )
+  // 手势操作（Kyle 指定）：棋盘上滑动转向，滑过 24pt 立即转向，一次滑动只转一次
+  const swipeFiredRef = useRef(false)
+  const swipe = (details: any) => {
+    if (swipeFiredRef.current || status !== "playing") return
+    const dir = snakeSwipeDir(details.translation.width, details.translation.height)
+    if (!dir) return
+    swipeFiredRef.current = true
+    turn(dir)
+  }
 
   return (
     <Screen pal={pal} title={L("贪吃蛇", "貪吃蛇", "Snake")} onBack={onBack}>
@@ -783,7 +890,7 @@ export function SnakeGame({ lang, pal, feedback, onBack }: Props) {
             {L(`最高 ${Math.max(best, score)}`, `最高 ${Math.max(best, score)}`, `Best ${Math.max(best, score)}`)}
           </Text>
         </HStack>
-        <VStack frame={{ maxWidth: "infinity", height: canvasCap }}>
+        <VStack frame={{ maxWidth: "infinity", height: canvasCap }} onDragGesture={{ minDistance: 12, onChanged: swipe, onEnded: () => { swipeFiredRef.current = false } }}>
           <GeometryReader>
           {(proxy) => {
             const boardPx = Math.min(canvasCap, Math.floor(proxy.size.width))
@@ -839,26 +946,23 @@ export function SnakeGame({ lang, pal, feedback, onBack }: Props) {
           }}
           </GeometryReader>
         </VStack>
-        <VStack spacing={10} alignment="center" frame={{ maxWidth: "infinity" }}>
-          {dirBtn("chevron.up", "up")}
-          <HStack spacing={10}>
-            {dirBtn("chevron.left", "left")}
-            <VStack
+        <HStack alignment="center" frame={{ maxWidth: "infinity" }}>
+          <Spacer />
+          <VStack
+            frame={{ width: 64, height: 64 }}
+            background={{ style: pal.chip, shape: { type: "rect", cornerRadius: 20 } }}
+            overlay={<HitLayer action={togglePause} radius={20} width={64} height={64} />}
+          >
+            <Image
+              systemName={status === "paused" ? "play.fill" : "pause.fill"}
+              font={22}
+              fontWeight="bold"
+              foregroundStyle={status === "playing" || status === "paused" ? pal.text : pal.faint}
               frame={{ width: 64, height: 64 }}
-              background={{ style: pal.chip, shape: { type: "rect", cornerRadius: 20 } }}
-              overlay={<HitLayer action={togglePause} radius={20} />}
-            >
-              <Image
-                systemName={status === "paused" ? "play.fill" : "pause.fill"}
-                font={22}
-                fontWeight="bold"
-                foregroundStyle={status === "playing" || status === "paused" ? pal.text : pal.faint}
-              />
-            </VStack>
-            {dirBtn("chevron.right", "right")}
-          </HStack>
-          {dirBtn("chevron.down", "down")}
-        </VStack>
+            />
+          </VStack>
+          <Spacer />
+        </HStack>
         <ResultBanner
           pal={pal}
           text={
@@ -895,9 +999,9 @@ export function SnakeGame({ lang, pal, feedback, onBack }: Props) {
       <Hint
         pal={pal}
         text={L(
-          "方向键控制蛇头，吃到红果子 +10 分并变长，速度也会越来越快；撞墙或咬到自己结束。中间按钮暂停。",
-          "方向鍵控制蛇頭，吃到紅果子 +10 分並變長，速度也會越來越快；撞牆或咬到自己結束。中間按鈕暫停。",
-          "Steer with the arrows. Each red fruit scores 10, grows the snake and speeds it up. Hitting a wall or yourself ends the game. Center button pauses.",
+          "操作说明：在棋盘上上下左右滑动控制蛇头方向，吃到红果子 +10 分并变长，速度也会越来越快；撞墙或咬到自己结束。按钮暂停。",
+          "操作說明：在棋盤上上下左右滑動控制蛇頭方向，吃到紅果子 +10 分並變長，速度也會越來越快；撞牆或咬到自己結束。按鈕暫停。",
+          "How to play: swipe on the board to steer. Each red fruit scores 10, grows the snake and speeds it up. Hitting a wall or yourself ends the game. Button pauses.",
         )}
       />
     </Screen>

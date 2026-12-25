@@ -204,7 +204,9 @@ export function GuessNumGame({ lang, pal, feedback, onBack }: Props) {
   const [hi, setHi] = useState(100)
   const [won, setWon] = useState(false)
   const [msg, setMsg] = useState<"" | "range" | "dup">("")
+  const [newRecord, setNewRecord] = useState(false)
   const [best, setBest] = useSavedState("best.guessnum", 0)
+  const submitGuardRef = useRef<any>(null)
 
   const attempts = history.length
   const stars = attempts <= 4 ? "★ ★ ★" : attempts <= 7 ? "★ ★ ☆" : "★ ☆ ☆"
@@ -217,6 +219,8 @@ export function GuessNumGame({ lang, pal, feedback, onBack }: Props) {
     setHi(100)
     setWon(false)
     setMsg("")
+    setNewRecord(false)
+    submitGuardRef.current = null
     feedback("flip")
   }
 
@@ -249,6 +253,9 @@ export function GuessNumGame({ lang, pal, feedback, onBack }: Props) {
       feedback("error")
       return
     }
+    // 连点防重复结算：同一份 history 只提交一次（重渲染后 history 是新数组）
+    if (submitGuardRef.current === history) return
+    submitGuardRef.current = history
     const hint = guessHint(target, guess)
     const [nlo, nhi] = guessNarrowRange(lo, hi, guess, hint)
     const nextHistory = [...history, { guess, hint, lo: nlo, hi: nhi }]
@@ -259,7 +266,10 @@ export function GuessNumGame({ lang, pal, feedback, onBack }: Props) {
     setMsg("")
     if (hint === "hit") {
       setWon(true)
-      if (best === 0 || nextHistory.length < best) setBest(nextHistory.length)
+      // 平纪录不算新纪录（旧写法 attempts<=best 会误报）
+      const isRecord = best === 0 || nextHistory.length < best
+      setNewRecord(isRecord)
+      if (isRecord) setBest(nextHistory.length)
       feedback("win")
     } else {
       feedback("pop")
@@ -277,14 +287,17 @@ export function GuessNumGame({ lang, pal, feedback, onBack }: Props) {
       background={{ style: pal.chip, shape: { type: "rect", cornerRadius: 16 } }}
       glassEffect={{ glass: UIGlass.regular().interactive(), shape: { type: "rect", cornerRadius: 16 } } as any}
     >
-      <Text
-        font={key === "clear" ? 16 : 22}
-        fontWeight="semibold"
-        foregroundStyle={won ? pal.faint : pal.text}
-        lineLimit={1}
-      >
-        {keyLabel(key)}
-      </Text>
+      {/* 子内容铺满 frame，否则 overlay 点击层只覆盖中间文字（真机实测） */}
+      <VStack frame={{ width: cellW, height: 54 }}>
+        <Text
+          font={key === "clear" ? 16 : 22}
+          fontWeight="semibold"
+          foregroundStyle={won ? pal.faint : pal.text}
+          lineLimit={1}
+        >
+          {keyLabel(key)}
+        </Text>
+      </VStack>
     </VStack>
   )
 
@@ -386,12 +399,14 @@ export function GuessNumGame({ lang, pal, feedback, onBack }: Props) {
           pal={pal}
           text={L(`猜中了！${stars}`, `猜中了！${stars}`, `You got it! ${stars}`)}
           sub={
-            best > 0 && attempts <= best
+            newRecord
               ? L(`用了 ${attempts} 次，新纪录！`, `用了 ${attempts} 次，新紀錄！`, `${attempts} guesses — new record!`)
               : L(`用了 ${attempts} 次猜中 ${target}`, `用了 ${attempts} 次猜中 ${target}`, `Found ${target} in ${attempts} guesses`)
           }
         />
       ) : null}
+
+      <PrimaryButton pal={pal} title={L("换一个数", "換一個數", "New number")} action={restart} />
 
       {history.length > 0 ? (
         <GlassCard pal={pal}>
@@ -430,8 +445,6 @@ export function GuessNumGame({ lang, pal, feedback, onBack }: Props) {
           </VStack>
         </GlassCard>
       ) : null}
-
-      <PrimaryButton pal={pal} title={L("换一个数", "換一個數", "New number")} action={restart} />
     </Screen>
   )
 }
@@ -449,6 +462,8 @@ export function ReversiGame({ lang, pal, feedback, onBack }: Props) {
   const [passed, setPassed] = useState(0) // 刚被跳过的玩家，0=无
   const [score, setScore] = useSavedState("score.reversi", { black: 0, white: 0, draw: 0 })
   const recordedRef = useRef(false)
+  const tapGuardRef = useRef<any>(null)
+  const lastErrorRef = useRef(0)
 
   const counts = reversiCount(board)
   const legal = reversiLegalMoves(board, turn)
@@ -463,6 +478,7 @@ export function ReversiGame({ lang, pal, feedback, onBack }: Props) {
     setLast(null)
     setPassed(0)
     recordedRef.current = false
+    tapGuardRef.current = null
     feedback("flip")
   }
 
@@ -485,7 +501,8 @@ export function ReversiGame({ lang, pal, feedback, onBack }: Props) {
       setTurn(opp)
       setPassed(0)
       const cnt = reversiCount(next)
-      feedback(cnt.black === cnt.white ? "pop" : "win")
+      // 人机模式电脑赢播失败音，不播胜利音
+      feedback(cnt.black === cnt.white ? "pop" : mode === "ai" && cnt.white > cnt.black ? "boom" : "win")
       return
     }
     feedback("pop")
@@ -515,9 +532,17 @@ export function ReversiGame({ lang, pal, feedback, onBack }: Props) {
   function tap(r: number, c: number) {
     if (over || aiThinking) return
     if (!legalSet.has(r * 8 + c)) {
-      if (board[r][c] === 0) feedback("error")
+      // 非法空位错误音节流，防连点刷屏
+      const now = Date.now()
+      if (board[r][c] === 0 && now - lastErrorRef.current > 500) {
+        lastErrorRef.current = now
+        feedback("error")
+      }
       return
     }
+    // 连点防覆盖：同一份 board 只落一子（落子重渲染后 board 是新数组）
+    if (tapGuardRef.current === board) return
+    tapGuardRef.current = board
     doMove(board, turn, r, c)
   }
 
@@ -563,14 +588,21 @@ export function ReversiGame({ lang, pal, feedback, onBack }: Props) {
           shape: { type: "rect", cornerRadius: 6 },
         }}
       >
-        {v !== 0 ? (
-          disc(v, cell - 8, isLast)
-        ) : isLegal ? (
-          <VStack
-            frame={{ width: 11, height: 11 }}
-            background={{ style: "rgba(255,255,255,0.55)", shape: "circle" }}
-          />
-        ) : null}
+        {/* 子内容铺满格子，否则 overlay 点击层只覆盖棋子/小圆点大小（真机实测） */}
+        <VStack frame={{ width: cell, height: cell }}>
+          {v !== 0 ? (
+            disc(v, cell - 8, isLast)
+          ) : isLegal ? (
+            <VStack
+              frame={{ width: 11, height: 11 }}
+              background={{ style: "rgba(255,255,255,0.55)", shape: "circle" }}
+            />
+          ) : (
+            <Text font={10} foregroundStyle="rgba(0,0,0,0)" lineLimit={1}>
+              ·
+            </Text>
+          )}
+        </VStack>
       </VStack>
     )
   }
@@ -845,6 +877,7 @@ export function MemoryGame({ lang, pal, feedback, onBack }: Props) {
   const [best8, setBest8] = useSavedState("best.memory8", { steps: 0, seconds: 0 })
   const [best10, setBest10] = useSavedState("best.memory10", { steps: 0, seconds: 0 })
   const flipTimerRef = useRef<any>(null)
+  const tapGuardRef = useRef<any>(null)
 
   const cols = pairs === 8 ? 4 : 5
   const rows = 4
@@ -875,16 +908,22 @@ export function MemoryGame({ lang, pal, feedback, onBack }: Props) {
     setSeconds(0)
     setStarted(false)
     setLocked(false)
+    tapGuardRef.current = null
     feedback("flip")
   }
 
   function tap(index: number) {
     if (locked || won || matched.includes(index) || open.includes(index)) return
+    // 连点防丢牌：同一份 open 只处理一次点击（重渲染后 open 是新数组）
+    if (tapGuardRef.current === open) return
+    tapGuardRef.current = open
     if (!started) setStarted(true)
-    feedback("flip")
     const nextOpen = [...open, index]
     setOpen(nextOpen)
-    if (nextOpen.length < 2) return
+    if (nextOpen.length < 2) {
+      feedback("flip")
+      return
+    }
     const nextSteps = steps + 1
     setSteps(nextSteps)
     const [a, b] = nextOpen
@@ -909,10 +948,10 @@ export function MemoryGame({ lang, pal, feedback, onBack }: Props) {
       }
     } else {
       setLocked(true)
+      feedback("error")
       flipTimerRef.current = setTimeout(() => {
         setOpen([])
         setLocked(false)
-        feedback("flip")
       }, 800)
     }
   }

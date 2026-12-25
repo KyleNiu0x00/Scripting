@@ -431,8 +431,8 @@ export function GameIcon({ id, size = 62 }: { id: string; size?: number }) {
         ctx.arc(50, 50, 46, 0, Math.PI * 2)
         ctx.fillStyle = g
         ctx.shadowColor = "rgba(0,0,0,0.35)"
-        ctx.shadowBlur = 10
-        ctx.shadowOffsetY = 5
+        ctx.shadowBlur = 5
+        ctx.shadowOffsetY = 3
         ctx.fill()
         ctx.shadowColor = "rgba(0,0,0,0)"
         ctx.shadowBlur = 0

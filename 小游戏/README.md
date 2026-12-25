@@ -2,7 +2,7 @@
 
 随时玩一下。18 个经典小游戏装进一个 Liquid Glass 玻璃界面，图标全部代码原创重绘，音效运行时合成，无外部素材、不联网。
 
-![版本](https://img.shields.io/badge/version-1.0.1-orange) ![平台](https://img.shields.io/badge/platform-Scripting-blue)
+![版本](https://img.shields.io/badge/version-1.1.0-orange) ![平台](https://img.shields.io/badge/platform-Scripting-blue)
 
 ## 预览图
 

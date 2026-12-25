@@ -94,12 +94,16 @@ export function WhackGame({ lang, pal, feedback, onBack }: Props) {
   const [, setTick] = useState(0)
   const bestRef = useRef(best)
   bestRef.current = best
+  // interval 闭包只挂载一次，feedback 必须走 ref 取最新音效设置
+  const feedbackRef = useRef(feedback)
+  feedbackRef.current = feedback
   const g = useRef({
     phase: "idle" as "idle" | "playing" | "over",
     score: 0,
     combo: 0,
     maxCombo: 0,
     hits: 0,
+    newRecord: false,
     endAt: 0,
     nextSpawnAt: 0,
     moles: Array.from({ length: 9 }, (_, i): Mole => ({ up: i === 4, until: 0, hitUntil: 0 })),
@@ -134,8 +138,9 @@ export function WhackGame({ lang, pal, feedback, onBack }: Props) {
       if (now >= s.endAt) {
         s.phase = "over"
         s.moles = s.moles.map(() => ({ up: false, until: 0, hitUntil: 0 }))
-        if (s.score > bestRef.current) setBest(s.score)
-        feedback("win")
+        s.newRecord = s.score > bestRef.current && s.score > 0
+        if (s.newRecord) setBest(s.score)
+        feedbackRef.current("win")
       }
       setTick((t) => t + 1)
     }, 50)
@@ -151,6 +156,7 @@ export function WhackGame({ lang, pal, feedback, onBack }: Props) {
       combo: 0,
       maxCombo: 0,
       hits: 0,
+      newRecord: false,
       endAt: now + WHACK_SECONDS * 1000,
       nextSpawnAt: now + 250,
       moles: Array.from({ length: 9 }, (): Mole => ({ up: false, until: 0, hitUntil: 0 })),
@@ -164,7 +170,12 @@ export function WhackGame({ lang, pal, feedback, onBack }: Props) {
     if (s.phase !== "playing") return
     const now = Date.now()
     const m = s.moles[index]
-    if (m.up) {
+    if (now >= s.endAt) return // 时间已到（interval 还没结算）不再计分
+    if (m.up && now > m.until) {
+      // 已过期只是 interval 还没来得及缩回：按放跑处理，不给分
+      m.up = false
+      s.combo = 0
+    } else if (m.up) {
       s.score += whackScoreGain(s.combo)
       s.combo += 1
       s.maxCombo = Math.max(s.maxCombo, s.combo)
@@ -181,8 +192,10 @@ export function WhackGame({ lang, pal, feedback, onBack }: Props) {
 
   const s = g.current
   const now = Date.now()
-  const timeLeft = s.phase === "playing" ? Math.max(0, Math.ceil((s.endAt - now) / 1000)) : WHACK_SECONDS
-  const progress = s.phase === "playing" ? Math.max(0, Math.min(1, (s.endAt - now) / (WHACK_SECONDS * 1000))) : 1
+  const timeLeft =
+    s.phase === "playing" ? Math.max(0, Math.ceil((s.endAt - now) / 1000)) : s.phase === "over" ? 0 : WHACK_SECONDS
+  const progress =
+    s.phase === "playing" ? Math.max(0, Math.min(1, (s.endAt - now) / (WHACK_SECONDS * 1000))) : s.phase === "over" ? 0 : 1
   const cell = 98
 
   const drawHole = (mole: Mole, index: number) => (ctx: any, size: any) => {
@@ -384,9 +397,9 @@ export function WhackGame({ lang, pal, feedback, onBack }: Props) {
           pal={pal}
           text={L(`得分 ${s.score}`, `得分 ${s.score}`, `Score ${s.score}`)}
           sub={L(
-            `打中 ${s.hits} 只 · 最高连击 ×${s.maxCombo}${s.score >= best && s.score > 0 ? " · 新纪录！" : ""}`,
-            `打中 ${s.hits} 隻 · 最高連擊 ×${s.maxCombo}${s.score >= best && s.score > 0 ? " · 新紀錄！" : ""}`,
-            `${s.hits} hits · max combo ×${s.maxCombo}${s.score >= best && s.score > 0 ? " · New record!" : ""}`
+            `打中 ${s.hits} 只 · 最高连击 ×${s.maxCombo}${s.newRecord ? " · 新纪录！" : ""}`,
+            `打中 ${s.hits} 隻 · 最高連擊 ×${s.maxCombo}${s.newRecord ? " · 新紀錄！" : ""}`,
+            `${s.hits} hits · max combo ×${s.maxCombo}${s.newRecord ? " · New record!" : ""}`
           )}
         />
       ) : (
@@ -438,7 +451,6 @@ export function formatSeconds(ms: number): string {
 
 export function SchulteGame({ lang, pal, feedback, onBack }: Props) {
   const L = makeL(lang)
-  const timers = useTimerBag()
   const [size, setSize] = useState(5)
   const [board, setBoard] = useState<number[]>(() => makeSchulteBoard(5))
   const [phase, setPhase] = useState<"idle" | "playing" | "done">("idle")
@@ -449,6 +461,16 @@ export function SchulteGame({ lang, pal, feedback, onBack }: Props) {
   const [shakeX, setShakeX] = useState(0)
   const [bestMap, setBestMap] = useSavedState<Record<string, number>>("best.schulte", {})
   const startAtRef = useRef(0)
+  const nextRef = useRef(1) // 连点时 state 闭包可能没刷新，判定走 ref 防重复触发
+  const shakeTimer = useRef<any>(null)
+  const wrongAtRef = useRef<{ idx: number; at: number }>({ idx: -1, at: 0 })
+  const [newRecord, setNewRecord] = useState(false)
+  useEffect(
+    () => () => {
+      if (shakeTimer.current) clearInterval(shakeTimer.current)
+    },
+    []
+  )
   const total = size * size
   const best = bestMap[String(size)] || 0
 
@@ -459,7 +481,19 @@ export function SchulteGame({ lang, pal, feedback, onBack }: Props) {
     return () => clearInterval(iv)
   }, [phase])
 
+  function clearShake() {
+    if (shakeTimer.current) {
+      clearInterval(shakeTimer.current)
+      shakeTimer.current = null
+    }
+    setShakeX(0)
+    setWrongIdx(-1)
+  }
+
   function reset(nextSize: number) {
+    clearShake()
+    nextRef.current = 1
+    setNewRecord(false)
     setSize(nextSize)
     setBoard(makeSchulteBoard(nextSize))
     setPhase("idle")
@@ -471,6 +505,9 @@ export function SchulteGame({ lang, pal, feedback, onBack }: Props) {
   }
 
   function start() {
+    clearShake()
+    nextRef.current = 1
+    setNewRecord(false)
     setBoard(makeSchulteBoard(size))
     setNext(1)
     setErrors(0)
@@ -482,6 +519,7 @@ export function SchulteGame({ lang, pal, feedback, onBack }: Props) {
   }
 
   function shake(index: number) {
+    if (shakeTimer.current) clearInterval(shakeTimer.current) // 连点错格不叠加抖动定时器
     setWrongIdx(index)
     let ticks = 0
     const iv = setInterval(() => {
@@ -489,32 +527,41 @@ export function SchulteGame({ lang, pal, feedback, onBack }: Props) {
       setShakeX(ticks % 2 === 0 ? 5 : -5)
       if (ticks >= 6) {
         clearInterval(iv)
+        if (shakeTimer.current === iv) shakeTimer.current = null
         setShakeX(0)
         setWrongIdx(-1)
       }
     }, 45)
-    timers.current.push(iv)
+    shakeTimer.current = iv
   }
 
   function tapCell(index: number) {
     if (phase !== "playing") return
     const value = board[index]
-    if (value < next) return // 已点过
-    if (value !== next) {
+    const expect = nextRef.current
+    if (value < expect) return // 已点过（含快速连点同一格）
+    if (value !== expect) {
+      const now = Date.now()
+      // 同一错格抖动期间连点只算一次错误
+      if (wrongAtRef.current.idx === index && now - wrongAtRef.current.at < 300) return
+      wrongAtRef.current = { idx: index, at: now }
       setErrors((e) => e + 1)
       feedback("error")
       shake(index)
       return
     }
-    feedback("tap")
+    nextRef.current = value + 1
     if (value === total) {
       const ms = Date.now() - startAtRef.current
       setElapsed(ms)
       setNext(total + 1)
       setPhase("done")
-      if (!best || ms < best) setBestMap({ ...bestMap, [String(size)]: ms })
+      const isRecord = !best || ms < best
+      setNewRecord(isRecord)
+      if (isRecord) setBestMap({ ...bestMap, [String(size)]: ms })
       feedback("win")
     } else {
+      feedback("tap")
       setNext(value + 1)
     }
   }
@@ -578,14 +625,17 @@ export function SchulteGame({ lang, pal, feedback, onBack }: Props) {
                     }}
                     overlay={<HitLayer action={() => tapCell(i)} radius={14} />}
                   >
-                    <Text
-                      font={font}
-                      fontWeight="bold"
-                      foregroundStyle={doneCell ? pal.faint : pal.text}
-                      lineLimit={1}
-                    >
-                      {String(value)}
-                    </Text>
+                    {/* 子内容必须铺满格：overlay 点击层只撑到子内容大小，只有数字时整格点不动（真机实测） */}
+                    <VStack frame={{ width: cell, height: cell }}>
+                      <Text
+                        font={font}
+                        fontWeight="bold"
+                        foregroundStyle={doneCell ? pal.faint : pal.text}
+                        lineLimit={1}
+                      >
+                        {String(value)}
+                      </Text>
+                    </VStack>
                   </VStack>
                 )
               })}
@@ -603,9 +653,9 @@ export function SchulteGame({ lang, pal, feedback, onBack }: Props) {
             `Done in ${formatSeconds(elapsed)}`
           )}
           sub={L(
-            `点错 ${errors} 次${best && elapsed <= best ? " · 新纪录！" : ""}`,
-            `點錯 ${errors} 次${best && elapsed <= best ? " · 新紀錄！" : ""}`,
-            `${errors} mistakes${best && elapsed <= best ? " · New record!" : ""}`
+            `点错 ${errors} 次${newRecord ? " · 新纪录！" : ""}`,
+            `點錯 ${errors} 次${newRecord ? " · 新紀錄！" : ""}`,
+            `${errors} mistakes${newRecord ? " · New record!" : ""}`
           )}
         />
       ) : (
@@ -665,6 +715,22 @@ export function ColorMemGame({ lang, pal, feedback, onBack }: Props) {
   const [best, setBest] = useSavedState<number>("best.colormem", 0)
   const flashToken = useRef(0)
   const roundToken = useRef(0)
+  const [newRecord, setNewRecord] = useState(false)
+  // 快速连点时 state 闭包可能没刷新，判定走 ref 防重复推进/重复追加序列
+  const phaseRef = useRef(phase)
+  const inputIdxRef = useRef(0)
+  const seqRef = useRef<number[]>([])
+  seqRef.current = seq
+  const feedbackRef = useRef(feedback)
+  feedbackRef.current = feedback
+  function changePhase(next: typeof phase) {
+    phaseRef.current = next
+    setPhase(next)
+  }
+  function changeInputIdx(next: number) {
+    inputIdxRef.current = next
+    setInputIdx(next)
+  }
   const level = seq.length
   const completed = phase === "over" ? Math.max(0, level - 1) : level
 
@@ -678,7 +744,7 @@ export function ColorMemGame({ lang, pal, feedback, onBack }: Props) {
       local.push(
         setTimeout(() => {
           setLit(pad)
-          feedback("tap")
+          feedbackRef.current("tap")
         }, 450 + i * step)
       )
       local.push(setTimeout(() => setLit(-1), 450 + i * step + onMs))
@@ -686,8 +752,8 @@ export function ColorMemGame({ lang, pal, feedback, onBack }: Props) {
     local.push(
       setTimeout(() => {
         setLit(-1)
-        setInputIdx(0)
-        setPhase("input")
+        changeInputIdx(0)
+        changePhase("input")
       }, 450 + seq.length * step + 120)
     )
     return () => local.forEach((t) => clearTimeout(t))
@@ -697,10 +763,13 @@ export function ColorMemGame({ lang, pal, feedback, onBack }: Props) {
   function start() {
     flashToken.current++
     roundToken.current++
-    setSeq(colorMemNext([]))
-    setInputIdx(0)
+    setNewRecord(false)
+    const first = colorMemNext([])
+    seqRef.current = first
+    setSeq(first)
+    changeInputIdx(0)
     setLit(-1)
-    setPhase("showing")
+    changePhase("showing")
     feedback("pop")
   }
 
@@ -714,28 +783,38 @@ export function ColorMemGame({ lang, pal, feedback, onBack }: Props) {
   }
 
   function tapPad(pad: number) {
-    if (phase !== "input") return // 播放期间锁定
+    if (phaseRef.current !== "input") return // 播放/暂停期间锁定（ref 防连点穿透）
     flash(pad)
-    if (pad !== seq[inputIdx]) {
-      setPhase("over")
-      if (completed > best) setBest(completed)
+    const curSeq = seqRef.current
+    const idx = inputIdxRef.current
+    if (pad !== curSeq[idx]) {
+      changePhase("over")
+      // 失败时真正完成的是上一关：seq 长 - 1（旧代码用 completed 在 input 阶段多记一关）
+      const doneLevels = Math.max(0, curSeq.length - 1)
+      const isRecord = doneLevels > best && doneLevels > 0
+      setNewRecord(isRecord)
+      if (doneLevels > best) setBest(doneLevels)
       feedback("boom")
       return
     }
-    feedback("pop")
-    if (inputIdx + 1 >= seq.length) {
+    if (idx + 1 >= curSeq.length) {
       // 本关完成：短暂停顿后追加一色并播放
       feedback("win")
-      setPhase("pause")
+      changePhase("pause")
       const round = roundToken.current
       const t = setTimeout(() => {
         if (roundToken.current !== round) return // 已重开，作废
-        setSeq((prev) => colorMemNext(prev))
-        setPhase("showing")
+        setSeq((prev) => {
+          const nextSeq = colorMemNext(prev)
+          seqRef.current = nextSeq
+          return nextSeq
+        })
+        changePhase("showing")
       }, 750)
       timers.current.push(t)
     } else {
-      setInputIdx(inputIdx + 1)
+      feedback("pop")
+      changeInputIdx(idx + 1)
     }
   }
 
@@ -828,7 +907,7 @@ export function ColorMemGame({ lang, pal, feedback, onBack }: Props) {
           pal={pal}
           text={L(`完成 ${completed} 关`, `完成 ${completed} 關`, `${completed} levels cleared`)}
           sub={
-            completed >= best && completed > 0
+            newRecord
               ? L("新纪录！", "新紀錄！", "New record!")
               : L(`最高纪录 ${best} 关`, `最高紀錄 ${best} 關`, `Best: ${best} levels`)
           }
@@ -936,12 +1015,23 @@ export function TicTacToeGame({ lang, pal, feedback, onBack }: Props) {
   const [turn, setTurn] = useState<"X" | "O">("X")
   const [score, setScore] = useSavedState<TttScore>("score.tictactoe", { win: 0, draw: 0, lose: 0 })
   const aiMark: "X" | "O" = humanMark === "X" ? "O" : "X"
+  // 快速连点时 state 闭包可能没刷新，落子判定与战绩走 ref，防重复落子/重复计数
+  const boardRef = useRef(board)
+  const turnRef = useRef(turn)
+  const scoreRef = useRef(score)
+  scoreRef.current = score
+  const modeRef = useRef(mode)
+  const humanRef = useRef(humanMark)
   const win = tttWinner(board)
   const full = tttIsFull(board)
   const over = !!win || full
   const aiTurn = mode === "ai" && !over && turn === aiMark
 
   function reset(nextMode: "ai" | "duo", nextHuman: "X" | "O") {
+    modeRef.current = nextMode
+    humanRef.current = nextHuman
+    boardRef.current = Array(9).fill("")
+    turnRef.current = "X"
     setMode(nextMode)
     setHumanMark(nextHuman)
     setBoard(Array(9).fill(""))
@@ -949,38 +1039,51 @@ export function TicTacToeGame({ lang, pal, feedback, onBack }: Props) {
   }
 
   function place(index: number, mark: "X" | "O", base: TttMark[]) {
+    if (base[index] !== "" || tttWinner(base)) return
     const nextBoard = base.map((c, i) => (i === index ? mark : c))
+    boardRef.current = nextBoard
+    turnRef.current = mark === "X" ? "O" : "X"
     setBoard(nextBoard)
-    setTurn(mark === "X" ? "O" : "X")
+    setTurn(turnRef.current)
     const w = tttWinner(nextBoard)
     if (w) {
-      feedback(mode === "duo" || w.mark === humanMark ? "win" : "boom")
-      if (mode === "ai") {
-        setScore(
-          w.mark === humanMark
-            ? { ...score, win: score.win + 1 }
-            : { ...score, lose: score.lose + 1 }
-        )
+      feedback(modeRef.current === "duo" || w.mark === humanRef.current ? "win" : "boom")
+      if (modeRef.current === "ai") {
+        const cur = scoreRef.current
+        const nextScore =
+          w.mark === humanRef.current ? { ...cur, win: cur.win + 1 } : { ...cur, lose: cur.lose + 1 }
+        scoreRef.current = nextScore
+        setScore(nextScore)
       }
     } else if (tttIsFull(nextBoard)) {
       feedback("flip")
-      if (mode === "ai") setScore({ ...score, draw: score.draw + 1 })
+      if (modeRef.current === "ai") {
+        const nextScore = { ...scoreRef.current, draw: scoreRef.current.draw + 1 }
+        scoreRef.current = nextScore
+        setScore(nextScore)
+      }
     } else {
       feedback("pop")
     }
   }
 
   function tapCell(index: number) {
-    if (over || board[index] !== "" || aiTurn) return
-    place(index, turn, board)
+    const curBoard = boardRef.current
+    if (tttWinner(curBoard) || tttIsFull(curBoard) || curBoard[index] !== "") return
+    const curTurn = turnRef.current
+    const curAiMark: "X" | "O" = humanRef.current === "X" ? "O" : "X"
+    if (modeRef.current === "ai" && curTurn === curAiMark) return
+    place(index, curTurn, curBoard)
   }
 
   // AI 落子：稍等 450ms 像真人思考；卸载/局势变化清理
   useEffect(() => {
     if (!aiTurn) return
     const t = setTimeout(() => {
-      const move = tttBestMove(board, aiMark)
-      if (move >= 0) place(move, aiMark, board)
+      const curBoard = boardRef.current
+      if (tttWinner(curBoard) || tttIsFull(curBoard)) return
+      const move = tttBestMove(curBoard, aiMark)
+      if (move >= 0) place(move, aiMark, curBoard)
     }, 450)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1082,6 +1185,8 @@ export function TicTacToeGame({ lang, pal, feedback, onBack }: Props) {
                     }}
                     overlay={<HitLayer action={() => tapCell(i)} radius={22} />}
                   >
+                    {/* 子内容铺满格撑住点击层（同舒尔特真机教训） */}
+                    <VStack frame={{ width: cell, height: cell }}>
                     <Text
                       font={46}
                       fontWeight="bold"
@@ -1098,6 +1203,7 @@ export function TicTacToeGame({ lang, pal, feedback, onBack }: Props) {
                     >
                       {mark === "X" ? "✕" : mark === "O" ? "○" : "·"}
                     </Text>
+                    </VStack>
                   </VStack>
                 )
               })}

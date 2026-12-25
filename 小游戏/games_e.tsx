@@ -45,19 +45,23 @@ function BigButton({
   return (
     <VStack
       frame={{ width, height: 52 }}
-      overlay={<HitLayer action={action} radius={16} />}
+      overlay={<HitLayer action={action} radius={16} width={width} height={52} />}
       background={{ style: accent ? pal.accent : pal.chip, shape: { type: "rect", cornerRadius: 16 } }}
     >
-      <Text
-        font={16}
-        fontWeight="bold"
-        foregroundStyle={accent ? pal.accentText : pal.text}
-        lineLimit={1}
-        frame={{ maxWidth: "infinity" }}
-        multilineTextAlignment="center"
-      >
-        {title}
-      </Text>
+      {/* 子视图铺满 frame，否则 overlay 点击层只撑到文字大小（华容道真机教训） */}
+      <VStack frame={{ width, height: 52 }}>
+        <Text
+          font={16}
+          fontWeight="bold"
+          foregroundStyle={accent ? pal.accentText : pal.text}
+          lineLimit={1}
+          minScaleFactor={0.8}
+          frame={{ maxWidth: "infinity" }}
+          multilineTextAlignment="center"
+        >
+          {title}
+        </Text>
+      </VStack>
     </VStack>
   )
 }
@@ -275,12 +279,12 @@ export function tetrisMove(state: TetrisGameState, dx: number): TetrisGameState 
   return { ...state, cur: { ...cur, x: cur.x + dx } }
 }
 
-/** 旋转，带简单踢墙（0,-1,1,-2,2） */
+/** 旋转，带踢墙（0,-1,1,-2,2,-3,3；I 贴右墙竖转横需 -3） */
 export function tetrisRotate(state: TetrisGameState): TetrisGameState {
   if (state.status !== "playing") return state
   const { cur } = state
   const shape = tetrisRotateShape(cur.shape)
-  for (const kick of [0, -1, 1, -2, 2]) {
+  for (const kick of [0, -1, 1, -2, 2, -3, 3]) {
     if (!tetrisCollides(state.board, shape, cur.x + kick, cur.y)) {
       return { ...state, cur: { ...cur, shape, x: cur.x + kick } }
     }
@@ -316,6 +320,26 @@ export function tetrisGhostY(state: TetrisGameState): number {
   return y
 }
 
+// ---- 手势判定纯函数（Kyle 指定改手势操作） ----
+// 点按（位移 <12pt）= 旋转；小滑动（12–24pt）忽略，防误触；
+// 主轴位移 ≥24pt 判定方向：下滑直落、上滑软降、左右滑按距离移格。
+export type TetrisGestureAction = "tap" | "left" | "right" | "up" | "down" | "none"
+
+export function tetrisGestureAction(dx: number, dy: number): TetrisGestureAction {
+  const ax = Math.abs(dx)
+  const ay = Math.abs(dy)
+  const max = Math.max(ax, ay)
+  if (max < 12) return "tap"
+  if (max < 24) return "none"
+  if (ax > ay) return dx > 0 ? "right" : "left"
+  return dy > 0 ? "down" : "up"
+}
+
+/** 左右滑动距离换算移动格数：每滑过一格宽（18pt）移一格，跟手 */
+export function tetrisSwipeCells(dx: number, pitch = 18): number {
+  return Math.trunc(dx / pitch)
+}
+
 const T_CELL = 17
 const T_GAP = 1
 const T_BOARD_W = TETRIS_COLS * T_CELL + (TETRIS_COLS - 1) * T_GAP
@@ -332,15 +356,22 @@ export function TetrisGame({ lang, pal, feedback, onBack }: Props) {
 
   const level = tetrisLevelForLines(game.lines)
 
-  function apply(next: TetrisGameState) {
+  function apply(next: TetrisGameState, suppressLineFeedback = false) {
     const prev = gameRef.current
     gameRef.current = next
     setGame(next)
-    if (next.lines > prev.lines) feedback(next.lines - prev.lines >= 4 ? "win" : "pop")
-    if (next.status === "over" && prev.status !== "over") {
-      feedback("boom")
-      if (next.score > bestRef.current) setBest(next.score)
+    if (!suppressLineFeedback && next.lines > prev.lines) feedback(next.lines - prev.lines >= 4 ? "win" : "pop")
+    if (next.score > bestRef.current) {
+      bestRef.current = next.score
+      setBest(next.score)
     }
+    if (next.status === "over" && prev.status !== "over") feedback("boom")
+  }
+
+  /** 移动/旋转：真动了才响，避免暂停/结束/顶墙时空响 */
+  function nudge(next: TetrisGameState) {
+    if (next !== gameRef.current) feedback("tap")
+    apply(next)
   }
 
   // 定时下落：状态/等级变化时重建 interval，卸载自动清理
@@ -355,6 +386,68 @@ export function TetrisGame({ lang, pal, feedback, onBack }: Props) {
   function restart() {
     feedback("flip")
     apply(tetrisNewGame())
+  }
+
+  // 手势状态：一次触摸只锁定一个轴向，防斜滑乱跳
+  const dragRef = useRef<{ axis: "" | "h" | "v"; cells: number; fired: boolean }>({
+    axis: "",
+    cells: 0,
+    fired: false,
+  })
+
+  function hardDropGesture() {
+    const g = gameRef.current
+    if (g.status !== "playing") return
+    const next = tetrisHardDrop(g)
+    feedback(next.lines - g.lines >= 4 ? "win" : "pop")
+    apply(next, true)
+  }
+
+  function onBoardDrag(details: any) {
+    if (gameRef.current.status !== "playing") return
+    const t = details.translation
+    const drag = dragRef.current
+    if (!drag.axis) {
+      const action = tetrisGestureAction(t.width, t.height)
+      if (action === "left" || action === "right") drag.axis = "h"
+      else if (action === "up" || action === "down") drag.axis = "v"
+      else return
+    }
+    if (drag.axis === "h") {
+      // 按滑动距离移格：滑多远移几格，可来回修正
+      const cells = tetrisSwipeCells(t.width)
+      let delta = cells - drag.cells
+      drag.cells = cells
+      while (delta !== 0) {
+        const step = delta > 0 ? 1 : -1
+        nudge(tetrisMove(gameRef.current, step))
+        delta -= step
+      }
+    } else if (!drag.fired) {
+      const action = tetrisGestureAction(t.width, t.height)
+      if (action === "down") {
+        drag.fired = true
+        hardDropGesture()
+      } else if (action === "up") {
+        drag.fired = true
+        apply(tetrisSoftDrop(gameRef.current))
+      }
+    }
+  }
+
+  function onBoardDragEnd(details: any) {
+    const drag = dragRef.current
+    const t = details.translation
+    // 没触发任何滑动动作且位移很小 = 点按旋转；小滑动（none）不误转
+    if (
+      !drag.axis &&
+      !drag.fired &&
+      gameRef.current.status === "playing" &&
+      tetrisGestureAction(t.width, t.height) === "tap"
+    ) {
+      nudge(tetrisRotate(gameRef.current))
+    }
+    dragRef.current = { axis: "", cells: 0, fired: false }
   }
 
   function togglePause() {
@@ -373,7 +466,14 @@ export function TetrisGame({ lang, pal, feedback, onBack }: Props) {
   return (
     <Screen pal={pal} title={L("俄罗斯方块", "俄羅斯方塊", "Tetris")} onBack={onBack}>
       <GlassCard pal={pal} padding={14}>
-        <HStack alignment="start" spacing={12} frame={{ maxWidth: "infinity" }}>
+        {/* 手势区：整行（棋盘+右侧栏）可滑可点，透明底填充保证整面接手势 */}
+        <HStack
+          alignment="start"
+          spacing={12}
+          frame={{ maxWidth: "infinity", height: T_BOARD_H }}
+          background={{ style: "rgba(0,0,0,0.001)", shape: { type: "rect", cornerRadius: 8 } }}
+          onDragGesture={{ minDistance: 0, onChanged: onBoardDrag, onEnded: onBoardDragEnd }}
+        >
           <Canvas
             frame={{ width: T_BOARD_W, height: T_BOARD_H }}
             opaque={false}
@@ -480,23 +580,16 @@ export function TetrisGame({ lang, pal, feedback, onBack }: Props) {
           />
         ) : null}
 
-        <VStack spacing={8} frame={{ maxWidth: "infinity" }}>
-          <HStack spacing={8} frame={{ maxWidth: "infinity" }}>
-            <BigButton pal={pal} width={96} title={L("← 左", "← 左", "← Left")} action={() => { feedback("tap"); apply(tetrisMove(gameRef.current, -1)) }} />
-            <BigButton pal={pal} width={96} title={L("旋转 ⟳", "旋轉 ⟳", "Rotate ⟳")} action={() => { feedback("tap"); apply(tetrisRotate(gameRef.current)) }} />
-            <BigButton pal={pal} width={96} title={L("右 →", "右 →", "Right →")} action={() => { feedback("tap"); apply(tetrisMove(gameRef.current, 1)) }} />
-          </HStack>
-          <HStack spacing={8} frame={{ maxWidth: "infinity" }}>
-            <BigButton pal={pal} width={96} title={L("↓ 软降", "↓ 軟降", "↓ Soft")} action={() => apply(tetrisSoftDrop(gameRef.current))} />
-            <BigButton pal={pal} width={96} accent title={L("⤓ 直落", "⤓ 直落", "⤓ Drop")} action={() => { feedback("pop"); apply(tetrisHardDrop(gameRef.current)) }} />
-            <BigButton
-              pal={pal}
-              width={96}
-              title={game.status === "paused" ? L("▶ 继续", "▶ 繼續", "▶ Resume") : L("⏸ 暂停", "⏸ 暫停", "⏸ Pause")}
-              action={togglePause}
-            />
-          </HStack>
-        </VStack>
+        <HStack spacing={8} frame={{ maxWidth: "infinity" }}>
+          <Spacer />
+          <BigButton
+            pal={pal}
+            width={150}
+            title={game.status === "paused" ? L("▶ 继续", "▶ 繼續", "▶ Resume") : L("⏸ 暂停", "⏸ 暫停", "⏸ Pause")}
+            action={togglePause}
+          />
+          <Spacer />
+        </HStack>
 
         <PrimaryButton
           pal={pal}
@@ -506,9 +599,9 @@ export function TetrisGame({ lang, pal, feedback, onBack }: Props) {
         <Hint
           pal={pal}
           text={L(
-            "虚线框是落点。消 4 行得 800 分 × 等级，每消 10 行升一级、下落变快。",
-            "虛線框是落點。消 4 行得 800 分 × 等級，每消 10 行升一級、下落變快。",
-            "The outline shows where the piece lands. Clearing 4 lines scores 800 × level; every 10 lines speeds things up.",
+            "操作说明：左右滑动移动，点按旋转，下滑直落，上滑软降。虚线框是落点，消 4 行得 800 分 × 等级。",
+            "操作說明：左右滑動移動，點按旋轉，下滑直落，上滑軟降。虛線框是落點，消 4 行得 800 分 × 等級。",
+            "How to play: swipe left/right to move, tap to rotate, swipe down to drop, swipe up for soft drop. The outline shows the landing spot.",
           )}
         />
       </GlassCard>
@@ -662,9 +755,9 @@ export function match3MakeBoard(rng: Rng = Math.random): Match3Board {
     }
     if (match3HasMove(board)) return board
   }
-  // 极小概率兜底：直接返回一盘随机（仍可能自消，组件结算会处理）
-  return Array.from({ length: MATCH3_SIZE }, () =>
-    Array.from({ length: MATCH3_SIZE }, () => match3RandomKind(rng)),
+  // 极小概率兜底：确定性图案（已验证无三消且有步可走），不再返回随机盘
+  return Array.from({ length: MATCH3_SIZE }, (_, r) =>
+    Array.from({ length: MATCH3_SIZE }, (_, c) => ((r >> 1) + c) % MATCH3_KINDS),
   )
 }
 
@@ -741,6 +834,26 @@ function drawGem(ctx: any, cx: number, cy: number, r: number, kind: number, alph
   ctx.globalAlpha = 1
 }
 
+/**
+ * 滑动交换目标格纯函数：主轴位移 ≥20pt 判定方向，一次滑动只交换一次；
+ * 小滑动返回 null（当点选处理），滑出棋盘边缘返回 null（无效，不扣步）。
+ */
+export function match3SwipeTarget(
+  r: number,
+  c: number,
+  dx: number,
+  dy: number,
+  size = MATCH3_SIZE,
+): [number, number] | null {
+  const ax = Math.abs(dx)
+  const ay = Math.abs(dy)
+  if (Math.max(ax, ay) < 20) return null
+  const tr = ax > ay ? r : r + (dy > 0 ? 1 : -1)
+  const tc = ax > ay ? c + (dx > 0 ? 1 : -1) : c
+  if (tr < 0 || tr >= size || tc < 0 || tc >= size) return null
+  return [tr, tc]
+}
+
 type Match3Msg = "" | "nomatch" | "shuffle"
 
 export function Match3Game({ lang, pal, feedback, onBack }: Props) {
@@ -755,10 +868,18 @@ export function Match3Game({ lang, pal, feedback, onBack }: Props) {
   const [chain, setChain] = useState(0)
   const [msg, setMsg] = useState<Match3Msg>("")
   const [best, setBest] = useSavedState("best.match3", 0)
+  const bestRef = useRef(best)
+  bestRef.current = best
   const timers = useTimerBag()
+  // 交换锁：连锁/换回动画期间拒绝新交换，防连滑用旧棋盘重复结算
+  const swapLockRef = useRef(false)
+  const swipeFiredRef = useRef(false)
 
   function later(fn: () => void, ms: number) {
-    const t = setTimeout(fn, ms)
+    const t = setTimeout(() => {
+      timers.current = timers.current.filter((x) => x !== t)
+      fn()
+    }, ms)
     timers.current.push(t)
   }
 
@@ -772,6 +893,8 @@ export function Match3Game({ lang, pal, feedback, onBack }: Props) {
 
   function restart() {
     clearTimers()
+    swapLockRef.current = false
+    swipeFiredRef.current = false
     feedback("flip")
     setBoard(match3MakeBoard())
     setSelected(null)
@@ -791,10 +914,14 @@ export function Match3Game({ lang, pal, feedback, onBack }: Props) {
     if (count === 0) {
       setChain(0)
       setBusy(false)
+      swapLockRef.current = false
       if (steps <= 0) {
         setOver(true)
         feedback("win")
-        if (currentScore > best) setBest(currentScore)
+        if (currentScore > bestRef.current) {
+          bestRef.current = currentScore
+          setBest(currentScore)
+        }
       } else if (!match3HasMove(current)) {
         setBoard(match3ShuffleBoard(current))
         setMsg("shuffle")
@@ -810,13 +937,45 @@ export function Match3Game({ lang, pal, feedback, onBack }: Props) {
       const nextScore = currentScore + match3ScoreForClear(count, chainNo)
       setBoard(collapsed)
       setScore(nextScore)
+      if (nextScore > bestRef.current) {
+        bestRef.current = nextScore
+        setBest(nextScore)
+      }
       setClearing(null)
       later(() => resolveStep(collapsed, nextScore, steps, chainNo + 1), 170)
     }, 300)
   }
 
+  /** 交换两格（点选与滑动共用）：无三消换回不扣步，有三消扣一步进连锁 */
+  function trySwap(a: [number, number], b: [number, number]) {
+    if (busy || over || swapLockRef.current) return
+    swapLockRef.current = true
+    setMsg("")
+    const swapped = match3Swap(board, a, b)
+    setSelected(null)
+    if (match3CountMatches(match3FindMatches(swapped)) === 0) {
+      // 无三消：换过去亮一下再换回，不扣步数
+      setBusy(true)
+      setBoard(swapped)
+      feedback("error")
+      setMsg("nomatch")
+      later(() => {
+        setBoard(board)
+        setBusy(false)
+        swapLockRef.current = false
+      }, 260)
+      return
+    }
+    const steps = stepsLeft - 1
+    setStepsLeft(steps)
+    setBusy(true)
+    setBoard(swapped)
+    feedback("flip")
+    later(() => resolveStep(swapped, score, steps, 1), 180)
+  }
+
   function tap(r: number, c: number) {
-    if (busy || over) return
+    if (busy || over || swapLockRef.current) return
     setMsg("")
     if (!selected) {
       feedback("tap")
@@ -833,33 +992,32 @@ export function Match3Game({ lang, pal, feedback, onBack }: Props) {
       setSelected([r, c])
       return
     }
-    // 相邻交换
-    const swapped = match3Swap(board, selected, [r, c])
-    setSelected(null)
-    if (match3CountMatches(match3FindMatches(swapped)) === 0) {
-      // 无三消：换过去亮一下再换回，不扣步数
-      setBusy(true)
-      setBoard(swapped)
-      feedback("error")
-      setMsg("nomatch")
-      later(() => {
-        setBoard(board)
-        setBusy(false)
-      }, 260)
-      return
+    trySwap(selected, [r, c])
+  }
+
+  // 滑动交换：滑过 20pt 立即交换，一次滑动只交换一次；小位移松手当点选
+  function onCellDrag(r: number, c: number, details: any) {
+    if (swipeFiredRef.current || busy || over || swapLockRef.current) return
+    const t = details.translation
+    if (Math.max(Math.abs(t.width), Math.abs(t.height)) < 20) return
+    swipeFiredRef.current = true
+    const target = match3SwipeTarget(r, c, t.width, t.height)
+    if (target) trySwap([r, c], target)
+    // 滑出边缘：无效，不扣步、不响
+  }
+
+  function onCellDragEnd(r: number, c: number, details: any) {
+    const t = details.translation
+    if (!swipeFiredRef.current && Math.max(Math.abs(t.width), Math.abs(t.height)) < 12) {
+      tap(r, c)
     }
-    const steps = stepsLeft - 1
-    setStepsLeft(steps)
-    setBusy(true)
-    setBoard(swapped)
-    feedback("flip")
-    later(() => resolveStep(swapped, score, steps, 1), 180)
+    swipeFiredRef.current = false
   }
 
   return (
     <Screen pal={pal} title={L("消消乐", "消消樂", "Match-3")} onBack={onBack}>
       <GlassCard pal={pal} padding={14}>
-        <HStack alignment="center" spacing={12} frame={{ maxWidth: "infinity" }}>
+        <HStack alignment="center" spacing={8} frame={{ maxWidth: "infinity" }}>
           <VStack spacing={2} frame={{ width: 96 }}>
             <Text font={13} foregroundStyle={pal.sub} lineLimit={1} frame={{ maxWidth: "infinity" }}>
               {L("分数", "分數", "Score")}
@@ -907,7 +1065,7 @@ export function Match3Game({ lang, pal, feedback, onBack }: Props) {
           </Text>
         ) : (
           <Text font={14} foregroundStyle={pal.faint} lineLimit={1} minScaleFactor={0.75} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
-            {L("点一颗宝石，再点相邻的交换", "點一顆寶石，再點相鄰的交換", "Tap a gem, then tap a neighbour to swap")}
+            {L("在宝石上滑动交换，也可以点选相邻两颗", "在寶石上滑動交換，也可以點選相鄰兩顆", "Swipe a gem to swap, or tap two neighbours")}
           </Text>
         )}
 
@@ -964,8 +1122,20 @@ export function Match3Game({ lang, pal, feedback, onBack }: Props) {
                           <VStack
                             key={c}
                             frame={{ width: cell, height: cell }}
-                            overlay={<HitLayer radius={10} action={() => tap(r, c)} />}
-                          />
+                            background={{ style: "rgba(0,0,0,0.001)", shape: { type: "rect", cornerRadius: 10 } }}
+                            onDragGesture={{
+                              minDistance: 0,
+                              onChanged: (details: any) => onCellDrag(r, c, details),
+                              onEnded: (details: any) => onCellDragEnd(r, c, details),
+                            }}
+                          >
+                            {/* 子视图必须铺满格子，否则手势区只有透明点大小（华容道真机教训） */}
+                            <VStack frame={{ width: cell, height: cell }}>
+                              <Text font={10} foregroundStyle="rgba(0,0,0,0)" lineLimit={1}>
+                                ·
+                              </Text>
+                            </VStack>
+                          </VStack>
                         ))}
                       </HStack>
                     ))}
@@ -993,9 +1163,9 @@ export function Match3Game({ lang, pal, feedback, onBack }: Props) {
         <Hint
           pal={pal}
           text={L(
-            "30 步内尽量冲高分：连锁倍率翻倍，一次消得越多额外分越多。",
-            "30 步內盡量衝高分：連鎖倍率翻倍，一次消得越多額外分越多。",
-            "Score as much as you can in 30 moves. Chains multiply points, and bigger clears earn bonuses.",
+            "操作说明：在宝石上上下左右滑动与相邻宝石交换，凑齐三个以上同色消除；也可以点选相邻两颗。30 步冲高分，连锁倍率翻倍。",
+            "操作說明：在寶石上上下左右滑動與相鄰寶石交換，湊齊三個以上同色消除；也可以點選相鄰兩顆。30 步衝高分，連鎖倍率翻倍。",
+            "How to play: swipe a gem up, down, left or right to swap with its neighbour and match 3+ of a colour. Tapping two neighbours also works. 30 moves, chains multiply points.",
           )}
         />
       </GlassCard>
@@ -1064,6 +1234,8 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
   const [perfects, setPerfects] = useState(0)
   const [flashPerfect, setFlashPerfect] = useState(false)
   const [best, setBest] = useSavedState("best.stack", 0)
+  const bestRef = useRef(best)
+  bestRef.current = best
 
   const layersRef = useRef(layers)
   layersRef.current = layers
@@ -1121,6 +1293,10 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
   }
 
   function drop() {
+    if (statusRef.current === "ready") {
+      start()
+      return
+    }
     if (statusRef.current !== "playing") return
     const current = layersRef.current
     const top = current[current.length - 1]
@@ -1130,7 +1306,10 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
       setStatus("over")
       feedback("boom")
       const placed = current.length - 1
-      if (placed > best) setBest(placed)
+      if (placed > bestRef.current) {
+        bestRef.current = placed
+        setBest(placed)
+      }
       return
     }
     let layer = result.layer
@@ -1151,6 +1330,10 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
     const nextLayers = [...current, layer]
     layersRef.current = nextLayers
     setLayers(nextLayers)
+    if (nextLayers.length - 1 > bestRef.current) {
+      bestRef.current = nextLayers.length - 1
+      setBest(nextLayers.length - 1)
+    }
     // 下一块从交替一侧出发
     const fromLeft = nextLayers.length % 2 === 0
     moveRef.current = {
@@ -1166,7 +1349,7 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
   return (
     <Screen pal={pal} title={L("叠罗汉", "疊羅漢", "Stack Tower")} onBack={onBack}>
       <GlassCard pal={pal} padding={14}>
-        <HStack alignment="center" spacing={12} frame={{ maxWidth: "infinity" }}>
+        <HStack alignment="center" spacing={8} frame={{ maxWidth: "infinity" }}>
           <VStack spacing={2} frame={{ width: 96 }}>
             <Text font={13} foregroundStyle={pal.sub} lineLimit={1} frame={{ maxWidth: "infinity" }}>
               {L("层数", "層數", "Layers")}
@@ -1210,11 +1393,11 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
           <GeometryReader>
             {(proxy: any) => {
               const w = Math.floor(proxy.size.width)
-              widthRef.current = w
+              if (w > 0) widthRef.current = w
               return (
               <VStack
                 frame={{ maxWidth: "infinity", height: STACK_CANVAS_H }}
-                overlay={<HitLayer radius={18} action={drop} />}
+                overlay={<HitLayer radius={18} action={drop} width={w} height={STACK_CANVAS_H} />}
               >
                 <Canvas
                   frame={{ width: w, height: STACK_CANVAS_H }}
@@ -1259,10 +1442,10 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
                       ctx.lineWidth = 1.5
                       // 手画虚线（setLineDash 未在小决定真机验证过，不用）
                       for (const gx of [top.x, top.x + top.width]) {
-                        for (let dy = my + STACK_LAYER_H; dy < layerY(displayLayers.length - 1); dy += 9) {
+                        for (let dy = my; dy < my + STACK_LAYER_H; dy += 9) {
                           ctx.beginPath()
                           ctx.moveTo(gx, dy)
-                          ctx.lineTo(gx, Math.min(dy + 4, layerY(displayLayers.length - 1)))
+                          ctx.lineTo(gx, Math.min(dy + 4, my + STACK_LAYER_H))
                           ctx.stroke()
                         }
                       }

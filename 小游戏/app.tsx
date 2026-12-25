@@ -3,7 +3,7 @@
  * 卡片与顶栏用 Liquid Glass 玻璃效果，图标为 icons.tsx 原创重绘。
  */
 
-import { GeometryReader, HStack, Image, ScrollView, Spacer, Text, VStack, ZStack, useColorScheme, useMemo, useState } from "scripting"
+import { GeometryReader, HStack, Image, Navigation, ScrollView, Spacer, Text, VStack, ZStack, useColorScheme, useMemo, useState } from "scripting"
 import { Appearance, Lang, Prefs, SOUND_PACKS, SoundPack, loadPrefs, makeFeedback, makeL, palette, savePrefs } from "./theme"
 import { Backdrop, GlassCard, HitLayer, TopBar } from "./ui"
 import { BrandMark } from "./brand"
@@ -39,6 +39,7 @@ const GAMES: ToolDef[] = [
 ]
 
 export default function App() {
+  const dismiss = Navigation.useDismiss()
   const systemScheme = useColorScheme()
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs())
   const [route, setRoute] = useState<string>("home")
@@ -91,7 +92,8 @@ export default function App() {
         <ZStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
           <Backdrop pal={pal} />
           <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-            <TopBar pal={pal} title={L("玩一下", "玩一下", "Play")} leftIcon="gearshape.fill" onLeft={() => { feedback("tap"); setRoute("settings") }} />
+            <TopBar pal={pal} title={L("玩一下", "玩一下", "Play")} leftIcon="gearshape.fill" onLeft={() => { feedback("tap"); setRoute("settings") }} rightIcon="xmark" onRight={() => dismiss()} />
+            <VStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
             <GeometryReader>
               {(proxy) => {
                 // 卡片尺寸按屏宽算死：Button 会把 maxWidth 收缩到内容宽（1.1.0 真机实测成窄胶囊），
@@ -99,7 +101,7 @@ export default function App() {
                 const cardW = Math.floor((proxy.size.width - 32 - 28) / 3)
                 const cardH = Math.round(cardW * 1.12)
                 return (
-                  <ScrollView scrollIndicator="never">
+                  <ScrollView scrollIndicator="never" scrollBounceBehavior="basedOnSize">
                     <VStack spacing={14} padding={{ horizontal: 16, top: 2, bottom: 30 }} frame={{ maxWidth: "infinity" }}>
                       {chunk(GAMES, 3).map((row, ri) => (
                         <HStack key={ri} spacing={14} alignment="top" frame={{ maxWidth: "infinity" }}>
@@ -113,6 +115,8 @@ export default function App() {
                               overlay={
                                 <HitLayer
                                   radius={26}
+                                  width={cardW}
+                                  height={cardH}
                                   action={() => {
                                     feedback("tap")
                                     setRoute(tool.id)
@@ -120,10 +124,12 @@ export default function App() {
                                 />
                               }
                             >
-                              <GameIcon id={tool.id} size={58} />
-                              <Text font={15} fontWeight="medium" foregroundStyle={pal.text} lineLimit={1} minScaleFactor={0.75}>
-                                {L(tool.zh, tool.tw, tool.en)}
-                              </Text>
+                              <VStack spacing={9} frame={{ width: cardW, height: cardH }}>
+                                <GameIcon id={tool.id} size={58} />
+                                <Text font={15} fontWeight="medium" foregroundStyle={pal.text} lineLimit={1} minScaleFactor={0.75}>
+                                  {L(tool.zh, tool.tw, tool.en)}
+                                </Text>
+                              </VStack>
                             </VStack>
                           ))}
                           {row.length < 3
@@ -138,6 +144,7 @@ export default function App() {
                 )
               }}
             </GeometryReader>
+            </VStack>
           </VStack>
         </ZStack>
       )
@@ -244,7 +251,23 @@ function Settings({
   )
 
   const toggleRow = (icon: string, title: string, value: boolean, set: (v: boolean) => void) => (
-    <HStack alignment="center" spacing={14} frame={{ maxWidth: "infinity" }} padding={{ vertical: 6 }}>
+    <HStack
+      alignment="center"
+      spacing={14}
+      frame={{ maxWidth: "infinity" }}
+      padding={{ vertical: 6 }}
+      overlay={
+        <HitLayer
+          radius={12}
+          action={() => {
+            const v = !value
+            set(v)
+            // 打开时试听：必须用新 prefs 造 feedback，旧闭包 sound=false 会静音
+            if (v) setTimeout(() => makeFeedback({ ...prefs, sound: true })("tap"), 60)
+          }}
+        />
+      }
+    >
       <Image systemName={icon} font={24} foregroundStyle={pal.accent} frame={{ width: 32 }} />
       <Text font={18} foregroundStyle={pal.text} lineLimit={1}>
         {title}
@@ -258,16 +281,6 @@ function Settings({
           style: value ? pal.accent : pal.chip,
           shape: { type: "rect", cornerRadius: 999 },
         }}
-        overlay={
-          <HitLayer
-            radius={999}
-            action={() => {
-              const v = !value
-              set(v)
-              if (v) setTimeout(() => feedback("tap"), 60)
-            }}
-          />
-        }
       >
         {value ? <Spacer /> : null}
         <VStack
@@ -285,12 +298,15 @@ function Settings({
       <Backdrop pal={pal} />
       <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         <TopBar pal={pal} title={L("设置", "設定", "Settings")} leftIcon="chevron.left" onLeft={onBack} />
-        <ScrollView scrollIndicator="never">
+        <ScrollView scrollIndicator="never" scrollBounceBehavior="basedOnSize">
           <VStack spacing={16} padding={{ horizontal: 16, top: 4, bottom: 30 }} frame={{ maxWidth: "infinity" }}>
             <GlassCard pal={pal} padding={22}>
-              <Text font={15} foregroundStyle={pal.sub} lineLimit={1}>
-                {L("使用偏好", "使用偏好", "Preferences")}
-              </Text>
+              <HStack frame={{ maxWidth: "infinity" }}>
+                <Text font={15} foregroundStyle={pal.sub} lineLimit={1}>
+                  {L("使用偏好", "使用偏好", "Preferences")}
+                </Text>
+                <Spacer />
+              </HStack>
 
               {row("globe", L("语言", "語言", "Language"), langLabel, "lang")}
               {open === "lang" ? (
@@ -344,9 +360,10 @@ function Settings({
                         <HitLayer
                           radius={12}
                           action={() => {
-                            const next = { ...prefs, sound: true, soundPack: pack.id as SoundPack }
+                            const next = { ...prefs, soundPack: pack.id as SoundPack }
                             onChange(next)
-                            setTimeout(() => makeFeedback(next)("win"), 60)
+                            // 只试听新风格，不擅自改音效开关状态
+                            setTimeout(() => makeFeedback({ ...next, sound: true })("win"), 60)
                           }}
                         />
                       }
@@ -375,7 +392,7 @@ function Settings({
         <VStack spacing={2} frame={{ maxWidth: "infinity" }} padding={{ horizontal: 16, bottom: 10 }}>
           <BrandMark dark={pal.dark} subColor={pal.sub} />
           <Text font={12} foregroundStyle={pal.faint} multilineTextAlignment="center" frame={{ maxWidth: "infinity" }}>
-            {L("小游戏 1.0.1 · 18 个游戏，随时玩一下", "小遊戲 1.0.1 · 18 個遊戲，隨時玩一下", "Little Games 1.0.1 · 18 games in one")}
+            {L("小游戏 1.1.0 · 18 个游戏，随时玩一下", "小遊戲 1.1.0 · 18 個遊戲，隨時玩一下", "Little Games 1.1.0 · 18 games in one")}
           </Text>
         </VStack>
       </VStack>

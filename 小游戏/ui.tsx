@@ -3,7 +3,7 @@
  * 玻璃效果用官方 Liquid Glass（glassEffect + UIGlass），卡片再叠一层半透明底保证可读性。
  */
 
-import { Button, HStack, Image, ScrollView, Spacer, Text, TextField, VStack, ZStack } from "scripting"
+import { HStack, Image, ScrollView, Spacer, Text, TextField, VStack, ZStack } from "scripting"
 import { L, Palette } from "./theme"
 
 /**
@@ -11,13 +11,37 @@ import { L, Palette } from "./theme"
  * 真机实测 onTapGesture+contentShape 只有文字区域能点，必须靠填充层接点击。
  * 用法：overlay={<HitLayer action={...} radius={26} />}
  */
-export function HitLayer({ action, radius = 12 }: { action: () => void; radius?: number }) {
+export function HitLayer({
+  action,
+  radius = 12,
+  width,
+  height,
+}: {
+  action: () => void
+  radius?: number
+  width?: number
+  height?: number
+}) {
+  // 真机实测：overlay 点击层只撑到父视图子内容大小，子内容只有中间文字/图标时
+  // 整块点不动、为空时为零。点击层必须有透明子视图撑满，固定尺寸处再传定死宽高。
+  const frame: any =
+    width && height
+      ? { width, height }
+      : height
+        ? { maxWidth: "infinity", height }
+        : width
+          ? { width, maxHeight: "infinity" }
+          : { maxWidth: "infinity", maxHeight: "infinity" }
   return (
     <VStack
-      frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+      frame={frame}
       background={{ style: "rgba(0,0,0,0.001)", shape: { type: "rect", cornerRadius: radius } }}
       onTapGesture={action}
-    />
+    >
+      <Text font={1} foregroundStyle="rgba(0,0,0,0)" lineLimit={1} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+        ·
+      </Text>
+    </VStack>
   )
 }
 
@@ -70,11 +94,15 @@ export function TopBar({
   title,
   leftIcon,
   onLeft,
+  rightIcon,
+  onRight,
 }: {
   pal: Palette
   title: string
   leftIcon: string
   onLeft: () => void
+  rightIcon?: string
+  onRight?: () => void
 }) {
   return (
     <ZStack frame={{ maxWidth: "infinity" }} padding={{ horizontal: 16, top: 6, bottom: 12 }}>
@@ -83,22 +111,32 @@ export function TopBar({
         fontWeight="semibold"
         foregroundStyle={pal.text}
         lineLimit={1}
+        minScaleFactor={0.75}
         frame={{ maxWidth: "infinity" }}
         multilineTextAlignment="center"
       >
         {title}
       </Text>
       <HStack frame={{ maxWidth: "infinity" }}>
-        <Button action={onLeft}>
+        <VStack
+          frame={{ width: 46, height: 46 }}
+          background={{ style: pal.card, shape: "circle" }}
+          glassEffect={{ glass: UIGlass.regular().interactive(), shape: { type: "rect", cornerRadius: 23 } } as any}
+          overlay={<HitLayer action={onLeft} radius={23} width={46} height={46} />}
+        >
+          <VStack frame={{ width: 46, height: 46 }}><Image systemName={leftIcon} font={20} fontWeight="semibold" foregroundStyle={pal.accent} /></VStack>
+        </VStack>
+        <Spacer />
+        {rightIcon && onRight ? (
           <VStack
             frame={{ width: 46, height: 46 }}
             background={{ style: pal.card, shape: "circle" }}
             glassEffect={{ glass: UIGlass.regular().interactive(), shape: { type: "rect", cornerRadius: 23 } } as any}
+            overlay={<HitLayer action={onRight} radius={23} width={46} height={46} />}
           >
-            <Image systemName={leftIcon} font={20} fontWeight="semibold" foregroundStyle={pal.accent} />
+            <VStack frame={{ width: 46, height: 46 }}><Image systemName={rightIcon} font={18} fontWeight="semibold" foregroundStyle={pal.accent} /></VStack>
           </VStack>
-        </Button>
-        <Spacer />
+        ) : null}
       </HStack>
     </ZStack>
   )
@@ -121,7 +159,7 @@ export function Screen({
       <Backdrop pal={pal} />
       <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         <TopBar pal={pal} title={title} leftIcon="chevron.left" onLeft={onBack} />
-        <ScrollView scrollIndicator="never">
+        <ScrollView scrollIndicator="never" scrollBounceBehavior="basedOnSize">
           <VStack spacing={16} padding={{ horizontal: 18, top: 4, bottom: 28 }} frame={{ maxWidth: "infinity" }}>
             {children}
           </VStack>
@@ -166,9 +204,11 @@ export function PrimaryButton({
   action: () => void
   disabled?: boolean
 }) {
+  // 注意：Text 不能用 frame={{maxWidth:"infinity", height:54}}，真机上按钮会缩成圆（2026-12-26 实测）；
+  // 用 padding vertical 撑高、maxWidth 撑宽，胶囊整条宽且整面可点。
   return (
     <VStack
-      frame={{ maxWidth: "infinity", height: 54 }}
+      frame={{ maxWidth: "infinity" }}
       overlay={<HitLayer action={disabled ? () => {} : action} radius={999} />}
         background={{
           style: disabled ? pal.chip : pal.accent,
@@ -186,6 +226,8 @@ export function PrimaryButton({
           fontWeight="bold"
           foregroundStyle={disabled ? pal.faint : pal.accentText}
           lineLimit={1}
+          minScaleFactor={0.8}
+          padding={{ vertical: 16 }}
           frame={{ maxWidth: "infinity" }}
           multilineTextAlignment="center"
         >
@@ -208,20 +250,27 @@ export function Chip({
   action: () => void
 }) {
   return (
+    <VStack
+      padding={{ horizontal: 14 }}
+      frame={{ height: 33 }}
+      background={{
+        style: selected ? pal.accent : pal.chip,
+        shape: { type: "rect", cornerRadius: 999 },
+      }}
+      overlay={<HitLayer action={action} radius={999} height={33} />}
+    >
       <Text
-        overlay={<HitLayer action={action} radius={999} />}
         font={14}
         fontWeight="semibold"
         foregroundStyle={selected ? pal.accentText : pal.text}
         lineLimit={1}
-        padding={{ horizontal: 14, vertical: 8 }}
-        background={{
-          style: selected ? pal.accent : pal.chip,
-          shape: { type: "rect", cornerRadius: 999 },
-        }}
+        minScaleFactor={0.8}
+        frame={{ height: 33 }}
+        multilineTextAlignment="center"
       >
         {title}
       </Text>
+    </VStack>
   )
 }
 
@@ -242,11 +291,20 @@ export function StepperRow({
   onChange: (v: number) => void
 }) {
   const btn = (icon: string, delta: number, enabled: boolean) => (
-    <Button action={() => enabled && onChange(Math.max(min, Math.min(max, value + delta)))}>
-      <VStack frame={{ width: 38, height: 38 }} background={{ style: pal.chip, shape: "circle" }}>
-        <Image systemName={icon} font={15} fontWeight="bold" foregroundStyle={enabled ? pal.text : pal.faint} />
-      </VStack>
-    </Button>
+    <VStack
+      frame={{ width: 38, height: 38 }}
+      background={{ style: pal.chip, shape: "circle" }}
+      overlay={
+        <HitLayer
+          radius={19}
+          width={38}
+          height={38}
+          action={() => enabled && onChange(Math.max(min, Math.min(max, value + delta)))}
+        />
+      }
+    >
+      <VStack frame={{ width: 38, height: 38 }}><Image systemName={icon} font={15} fontWeight="bold" foregroundStyle={enabled ? pal.text : pal.faint} /></VStack>
+    </VStack>
   )
   return (
     <HStack alignment="center" frame={{ maxWidth: "infinity" }}>
@@ -319,6 +377,7 @@ export function ResultBanner({ pal, text, sub }: { pal: Palette; text: string; s
 }
 
 export function Hint({ pal, text }: { pal: Palette; text: string }) {
+  if (!text) return null
   return (
     <Text font={13} foregroundStyle={pal.sub} multilineTextAlignment="center" frame={{ maxWidth: "infinity" }}>
       {text}

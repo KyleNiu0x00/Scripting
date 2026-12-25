@@ -5,7 +5,7 @@
  * 可点元素一律死宽高 + HitLayer 整面点击；定时器卸载清理。
  */
 
-import { Canvas, HStack, Spacer, Text, VStack, ZStack, useEffect, useRef, useState } from "scripting"
+import { Canvas, GeometryReader, HStack, Spacer, Text, VStack, ZStack, useEffect, useRef, useState } from "scripting"
 import { makeL, ToolProps, useSavedState } from "./theme"
 import { Chip, GlassCard, Hint, HitLayer, PrimaryButton, ResultBanner, Screen } from "./ui"
 
@@ -253,6 +253,7 @@ export function PipesGame({ lang, pal, feedback, onBack }: Props) {
   const [steps, setSteps] = useState(0)
   const [best, setBest] = useSavedState("best.pipes", 0)
   const initialRef = useRef<PipeCell[]>(board.cells)
+  const boardRef = useRef<PipesLevel>(board) // 连点时以 ref 为准，避免闭包旧棋盘丢旋转
 
   const flow = pipesFlow(board.size, board.cells, board.sourceRow, board.exitRow)
   const won = flow.solved
@@ -261,17 +262,20 @@ export function PipesGame({ lang, pal, feedback, onBack }: Props) {
   function startLevel(nextDiff: number, nextLevel: number) {
     const b = generatePipesLevel(PIPES_DIFFS[nextDiff].size)
     initialRef.current = b.cells
+    boardRef.current = b
     setBoard(b)
     setSteps(0)
     setLevel(nextLevel)
   }
 
   function rotate(idx: number) {
-    if (won) return
-    const cells = board.cells.map((c, i) => (i === idx ? { type: c.type, rot: (c.rot + 1) % 4 } : c))
-    setBoard({ ...board, cells })
+    const cur = boardRef.current
+    if (pipesFlow(cur.size, cur.cells, cur.sourceRow, cur.exitRow).solved) return
+    const cells = cur.cells.map((c, i) => (i === idx ? { type: c.type, rot: (c.rot + 1) % 4 } : c))
+    boardRef.current = { ...cur, cells }
+    setBoard(boardRef.current)
     setSteps((s) => s + 1)
-    const f = pipesFlow(board.size, cells, board.sourceRow, board.exitRow)
+    const f = pipesFlow(cur.size, cells, cur.sourceRow, cur.exitRow)
     if (f.solved) {
       feedback("win")
       if (level > best) setBest(level)
@@ -293,7 +297,7 @@ export function PipesGame({ lang, pal, feedback, onBack }: Props) {
 
   return (
     <Screen pal={pal} title={L("接水管", "接水管", "Pipes")} onBack={onBack}>
-      <GlassCard pal={pal}>
+      <GlassCard pal={pal} padding={12}>
         <HStack spacing={6} frame={{ maxWidth: "infinity" }}>
           <Spacer />
           {PIPES_DIFFS.map((d, i) => (
@@ -321,13 +325,14 @@ export function PipesGame({ lang, pal, feedback, onBack }: Props) {
         </HStack>
       </GlassCard>
 
-      <GlassCard pal={pal}>
+      <GlassCard pal={pal} padding={12}>
         <VStack spacing={4} frame={{ maxWidth: "infinity" }}>
           {Array.from({ length: board.size }, (_, y) => (
             <HStack key={y} spacing={4}>
               {Array.from({ length: board.size }, (_, x) => {
                 const idx = y * board.size + x
                 const c = board.cells[idx]
+                // Canvas 子内容铺满 cell×cell，overlay 点击层随之整格可点（overlay 只撑子内容大小）
                 return (
                   <ZStack
                     key={x}
@@ -402,7 +407,8 @@ export function PipesGame({ lang, pal, feedback, onBack }: Props) {
           pal={pal}
           title={L("重开本关", "重開本關", "Restart")}
           action={() => {
-            setBoard({ ...board, cells: initialRef.current })
+            boardRef.current = { ...boardRef.current, cells: initialRef.current }
+            setBoard(boardRef.current)
             setSteps(0)
             feedback("tap")
           }}
@@ -533,7 +539,7 @@ export function makeSnowState(level: number, score = 0, lives = 3): SnowState {
   // 三关之后循环布局，逐轮多加一只敌人、速度略升
   for (let i = 0; i < cycle && i < def.platforms.length - 1; i++) {
     const p = def.platforms[i]
-    spawns.push({ plat: i, x: p.x + Math.max(4, p.w / 2 - SNOW_ENEMY_W / 2) })
+    spawns.push({ plat: i, x: p.x + Math.max(4, Math.min(p.w - SNOW_ENEMY_W - 4, p.w * (i % 2 ? 0.22 : 0.68))) })
   }
   return {
     level,
@@ -936,17 +942,49 @@ function drawSnowStage(ctx: Ctx, s: SnowState, pal: Props["pal"]) {
   snowCircle(ctx, cx, pl.y + 28, 1.6, "#2B2B33")
 }
 
+// 舞台手势判定（纯函数，可测）：dx/dy 为拖动总位移（pt）
+export const SNOW_GESTURE_MOVE_MIN = 16 // 横拖超过此距离开始连续走
+export const SNOW_GESTURE_JUMP_MIN = 28 // 上滑超过此距离跳跃
+export const SNOW_GESTURE_TAP_MAX = 10 // 位移小于此视为点按（射雪球）
+
+/** 横拖方向：位移太小或纵向占主导时返回 0（忽略，不窜步） */
+export function snowGestureMove(dx: number, dy: number): number {
+  if (Math.abs(dx) < SNOW_GESTURE_MOVE_MIN) return 0
+  if (Math.abs(dx) < Math.abs(dy) * 0.7) return 0
+  return dx > 0 ? 1 : -1
+}
+
+/** 上滑跳跃：向上位移够大且纵向占主导（斜上滑时也可与横走并存） */
+export function snowGestureJump(dx: number, dy: number): boolean {
+  return dy <= -SNOW_GESTURE_JUMP_MIN && Math.abs(dy) > Math.abs(dx)
+}
+
+/** 点按：总位移很小，松手时射雪球 */
+export function snowGestureTap(dx: number, dy: number): boolean {
+  return Math.abs(dx) < SNOW_GESTURE_TAP_MAX && Math.abs(dy) < SNOW_GESTURE_TAP_MAX
+}
+
 // ============================================================
 // 雪上兄弟：界面
-// 操作方式（Kyle 真机反馈）：左右点按走一步（12pt），按住不动（≥0.2s）连续走、
-// 松手停——onLongPressGesture 的 onPressingChanged 在按下时先走一步，perform 开启
-// 连续移动，松开回调停下。跳/射保持点按。方向键高亮显示当前按下方向。
+// 操作方式（Kyle 真机反馈）：方向键点按走一步（12pt），按住不动（≥0.2s）连续走、
+// 松手停。舞台手势（与按钮共用同一 held 状态机）：按住左右拖动连续走、松手停，
+// 上滑跳跃，点按舞台射雪球。按钮保留兜底：平台跳跃/推球需要精确点按步距。
+// 舞台左右各内缩 ≥18pt，不压屏幕左边缘，左边缘右滑退出不与舞台拖动冲突；
+// 另加守卫：从舞台最左 4pt 内起滑不触发手势，把边缘让给系统退出手势。
 // ============================================================
 
 export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
   const L = makeL(lang)
   const stateRef = useRef<SnowState>(makeSnowState(1))
-  const inputRef = useRef<{ move: number; jump: boolean; shoot: boolean; step: number }>({ move: 0, jump: false, shoot: false, step: 0 })
+  const inputRef = useRef<{ move: number; step: number }>({ move: 0, step: 0 })
+  const runningRef = useRef(false)
+  const pressedRef = useRef<Set<number>>(new Set()) // 当前按住的方向键
+  const heldRef = useRef<Set<number>>(new Set()) // 已触发连续移动的方向键
+  const jumpBufferRef = useRef(0) // 跳跃缓冲帧数：落地前点跳不丢
+  const shootBufferRef = useRef(0) // 射击缓冲：冷却中点射不丢
+  const gestureDirRef = useRef(0) // 舞台横拖当前方向（与方向键 held 共用 move 输出）
+  const gestureJumpedRef = useRef(false) // 本次舞台手势是否已触发跳跃（一次手势只跳一次）
+  const gestureActiveRef = useRef(false) // 本次舞台手势是否已确认（防点按误射/重复结算）
   const feedbackRef = useRef(feedback)
   feedbackRef.current = feedback
   const [running, setRunning] = useState(false)
@@ -960,14 +998,26 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
     if (!running) return
     const timer = setInterval(() => {
       const s = stateRef.current
+      let jump = false
+      if (jumpBufferRef.current > 0) {
+        if (s.player.grounded) {
+          jump = true
+          jumpBufferRef.current = 0
+        } else jumpBufferRef.current--
+      }
+      let shoot = false
+      if (shootBufferRef.current > 0) {
+        if (s.player.cooldown <= 0 && s.shots.length < 3) {
+          shoot = true
+          shootBufferRef.current = 0
+        } else shootBufferRef.current--
+      }
       const events = stepSnowGame(s, {
         move: inputRef.current.move,
-        jump: inputRef.current.jump,
-        shoot: inputRef.current.shoot,
+        jump,
+        shoot,
         step: inputRef.current.step,
       })
-      inputRef.current.jump = false
-      inputRef.current.shoot = false
       inputRef.current.step = 0
       if (events.length > 0) {
         const priority: SnowEvent[] = ["over", "clear", "hurt", "kill", "frozen", "push", "freeze", "shoot"]
@@ -984,7 +1034,12 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
         bestRef.current = s.score
         setBest(s.score)
       }
-      if (s.phase !== "playing") setRunning(false)
+      if (s.phase !== "playing") {
+        // 过关/结束立刻清输入与高亮：还按着方向键也不会窜步或卡高亮
+        runningRef.current = false
+        resetInput()
+        setRunning(false)
+      }
       setTick((t) => t + 1)
     }, 50)
     return () => clearInterval(timer)
@@ -993,29 +1048,92 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
   const s = stateRef.current
 
   function resetInput() {
-    inputRef.current = { move: 0, jump: false, shoot: false, step: 0 }
+    inputRef.current = { move: 0, step: 0 }
+    pressedRef.current.clear()
+    heldRef.current.clear()
+    gestureDirRef.current = 0
+    gestureJumpedRef.current = false
+    gestureActiveRef.current = false
+    jumpBufferRef.current = 0
+    shootBufferRef.current = 0
     setMoveDir(0)
   }
 
-  // 方向键按下：先走一步；按住满 0.2s 由 perform 开启连续移动；松手停
+  // 方向键按下：先走一步；按住满 200ms 由 perform 开启连续移动；松手停。
+  // 未运行（未开始/暂停/过关）时按键一律忽略，防开始/恢复瞬间窜步；
+  // 左右同时按：后按的方向优先，松开后若另一边还按住则恢复那一边。
+  // move 输出统一计算：舞台横拖优先，其次仍按住的方向键（后按的优先）。
+  // 任一来源松开时另一来源还按着就恢复，不停步也不窜步。
+  function syncMove() {
+    let move = gestureDirRef.current
+    if (move === 0) {
+      const held = [...heldRef.current].filter((d) => pressedRef.current.has(d))
+      move = held.length ? held[held.length - 1] : 0
+    }
+    inputRef.current.move = move
+    setMoveDir(move !== 0 ? move : pressedRef.current.size ? [...pressedRef.current][pressedRef.current.size - 1] : 0)
+  }
+
   function pressDir(dir: number, pressing: boolean) {
     if (pressing) {
+      if (!runningRef.current) return
+      pressedRef.current.add(dir)
       inputRef.current.step = dir
       setMoveDir(dir)
     } else {
-      if (inputRef.current.move === dir) inputRef.current.move = 0
+      pressedRef.current.delete(dir)
+      heldRef.current.delete(dir)
       // step 不清：快速点按时松手可能早于下一帧，这一步仍要走完
-      setMoveDir((d) => (d === dir ? 0 : d))
+      syncMove()
     }
   }
   function holdDir(dir: number) {
-    inputRef.current.move = dir
-    setMoveDir(dir)
+    // 暂停/重开已清 pressed 时，迟到的 perform 不得把移动重新打开
+    if (!runningRef.current || !pressedRef.current.has(dir)) return
+    heldRef.current.add(dir)
+    syncMove()
+  }
+
+  // ---- 舞台手势：横拖连续走 / 上滑跳 / 点按射，与按钮共用状态机 ----
+  function stageDragChanged(details: any) {
+    if (!runningRef.current) return
+    // 舞台最左 4pt 内起滑让给系统左边缘退出手势
+    if (details.startLocation && details.startLocation.x < 4) return
+    const dx = details.translation.width
+    const dy = details.translation.height
+    if (!gestureJumpedRef.current && snowGestureJump(dx, dy)) {
+      gestureJumpedRef.current = true
+      gestureActiveRef.current = true
+      jumpBufferRef.current = 4
+    }
+    const dir = snowGestureMove(dx, dy)
+    if (dir !== 0 && dir !== gestureDirRef.current) {
+      gestureDirRef.current = dir
+      gestureActiveRef.current = true
+      syncMove()
+    }
+  }
+  function stageDragEnded(details: any) {
+    const wasActive = gestureActiveRef.current
+    const dx = details.translation.width
+    const dy = details.translation.height
+    gestureDirRef.current = 0
+    gestureJumpedRef.current = false
+    gestureActiveRef.current = false
+    if (!runningRef.current) {
+      syncMove()
+      return
+    }
+    // 点按舞台（未触发拖动/上滑且位移很小）= 射雪球；拖动松手只停步，不误射
+    if (!wasActive && snowGestureTap(dx, dy) && !(details.startLocation && details.startLocation.x < 4)) {
+      shootBufferRef.current = 4
+    }
+    syncMove()
   }
 
   const stat = (label: string, value: string, color?: string) => (
-    <VStack spacing={2} frame={{ width: 74 }}>
-      <Text font={12} foregroundStyle={pal.sub} lineLimit={1} frame={{ width: 74 }} multilineTextAlignment="center">
+    <VStack spacing={2} frame={{ width: 72 }}>
+      <Text font={12} foregroundStyle={pal.sub} lineLimit={1} frame={{ width: 72 }} multilineTextAlignment="center">
         {label}
       </Text>
       <Text
@@ -1023,7 +1141,7 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
         fontWeight="bold"
         foregroundStyle={color || pal.text}
         lineLimit={1}
-        frame={{ width: 74 }}
+        frame={{ width: 72 }}
         multilineTextAlignment="center"
       >
         {value}
@@ -1032,16 +1150,24 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
   )
 
   // 方向键专用覆盖层：整面透明填充接长按手势（HitLayer 只有 onTapGesture，接不住按住）
+  // overlay 尺寸只撑到子内容大小、不铺满父 frame（真机实测），覆盖层必须定死宽高与按钮一致
   const pressLayer = (dir: number) => (
     <VStack
-      frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+      frame={{ width: 76, height: 64 }}
       background={{ style: "rgba(0,0,0,0.001)", shape: { type: "rect", cornerRadius: 18 } }}
       onLongPressGesture={{
         minDuration: 200, // 官方文档：毫秒
         perform: () => holdDir(dir),
         onPressingChanged: (pressing: boolean) => pressDir(dir, pressing),
       }}
-    />
+    >
+      {/* 透明子视图撑满整钮：空 VStack 长按区可能只剩背景大小 */}
+      <VStack frame={{ width: 76, height: 64 }}>
+        <Text font={1} foregroundStyle="rgba(0,0,0,0)" lineLimit={1}>
+          ·
+        </Text>
+      </VStack>
+    </VStack>
   )
 
   const controlBtn = (
@@ -1053,32 +1179,36 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
   ) => (
     <VStack
       spacing={1}
-      frame={{ width: 78, height: 64 }}
+      frame={{ width: 76, height: 64 }}
       background={{
         style: active ? pal.accent : pal.chip,
         shape: { type: "rect", cornerRadius: 18 },
       }}
-      overlay={dir ? pressLayer(dir) : <HitLayer action={action} radius={18} />}
+      overlay={dir ? pressLayer(dir) : <HitLayer action={action} radius={18} width={76} height={64} />}
     >
-      <Text
-        font={24}
-        fontWeight="bold"
-        foregroundStyle={active ? pal.accentText : pal.text}
-        lineLimit={1}
-        frame={{ width: 78 }}
-        multilineTextAlignment="center"
-      >
-        {symbol}
-      </Text>
-      <Text
-        font={11}
-        foregroundStyle={active ? pal.accentText : pal.sub}
-        lineLimit={1}
-        frame={{ width: 78 }}
-        multilineTextAlignment="center"
-      >
-        {label}
-      </Text>
+      {/* 子内容铺满整个 76x64：overlay 点击层只撑到子内容大小，只放文字时上下边缘点不动 */}
+      <VStack spacing={1} frame={{ width: 76, height: 64 }}>
+        <Text
+          font={24}
+          fontWeight="bold"
+          foregroundStyle={active ? pal.accentText : pal.text}
+          lineLimit={1}
+          frame={{ width: 76 }}
+          multilineTextAlignment="center"
+        >
+          {symbol}
+        </Text>
+        <Text
+          font={11}
+          foregroundStyle={active ? pal.accentText : pal.sub}
+          lineLimit={1}
+          minScaleFactor={0.8}
+          frame={{ width: 76 }}
+          multilineTextAlignment="center"
+        >
+          {label}
+        </Text>
+      </VStack>
     </VStack>
   )
 
@@ -1086,7 +1216,7 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
 
   return (
     <Screen pal={pal} title={L("雪上兄弟", "雪上兄弟", "Snow Bros")} onBack={onBack}>
-      <GlassCard pal={pal}>
+      <GlassCard pal={pal} padding={12}>
         <HStack spacing={4} frame={{ maxWidth: "infinity" }}>
           <Spacer />
           {stat(L("关卡", "關卡", "Stage"), String(s.level))}
@@ -1097,13 +1227,34 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
         </HStack>
       </GlassCard>
 
-      <ZStack frame={{ width: SNOW_W, height: SNOW_H }}>
-        <Canvas
-          frame={{ width: SNOW_W, height: SNOW_H }}
-          opaque={false}
-          draw={(ctx: Ctx) => drawSnowStage(ctx, stateRef.current, pal)}
-        />
-      </ZStack>
+      {/* GeometryReader 不支持 frame：外层 VStack 定死高度，proxy 只读宽度算缩放（375 屏舞台 354>内容宽 339） */}
+      <VStack frame={{ maxWidth: "infinity", height: SNOW_H }}>
+        <GeometryReader>
+          {(proxy: any) => {
+            const stageW = Math.min(SNOW_W, proxy.size.width)
+            const scale = stageW / SNOW_W
+            return (
+              <VStack frame={{ maxWidth: "infinity", height: SNOW_H }}>
+                <ZStack
+                  frame={{ width: stageW, height: SNOW_H * scale }}
+                  onDragGesture={{ minDistance: 0, onChanged: stageDragChanged, onEnded: stageDragEnded }}
+                >
+                  <Canvas
+                    frame={{ width: stageW, height: SNOW_H * scale }}
+                    opaque={false}
+                    draw={(ctx: Ctx) => {
+                      ctx.save()
+                      ctx.scale(scale, scale)
+                      drawSnowStage(ctx, stateRef.current, pal)
+                      ctx.restore()
+                    }}
+                  />
+                </ZStack>
+              </VStack>
+            )
+          }}
+        </GeometryReader>
+      </VStack>
 
       {s.phase === "clear" ? (
         <ResultBanner
@@ -1128,10 +1279,10 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
         {controlBtn("▶", L("右移", "右移", "Right"), moveDir === 1, () => {}, 1)}
         <Spacer />
         {controlBtn("↑", L("跳跃", "跳躍", "Jump"), false, () => {
-          inputRef.current.jump = true
+          if (runningRef.current) jumpBufferRef.current = 4
         })}
         {controlBtn("◎", L("射雪球", "射雪球", "Shoot"), false, () => {
-          inputRef.current.shoot = true
+          if (runningRef.current) shootBufferRef.current = 4
         })}
       </HStack>
 
@@ -1152,21 +1303,20 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
           if (s.phase === "clear") {
             stateRef.current = makeSnowState(s.level + 1, s.score, s.lives)
             resetInput()
+            runningRef.current = true
             setRunning(true)
             setTick((t) => t + 1)
             feedback("pop")
           } else if (s.phase === "over") {
             stateRef.current = makeSnowState(1)
             resetInput()
+            runningRef.current = true
             setRunning(true)
             setTick((t) => t + 1)
             feedback("pop")
           } else {
-            inputRef.current.jump = false
-            inputRef.current.shoot = false
-            inputRef.current.step = 0
-            inputRef.current.move = 0
-            setMoveDir(0)
+            resetInput()
+            runningRef.current = !running
             setRunning((r) => !r)
             feedback(running ? "tap" : "pop")
           }
@@ -1181,6 +1331,7 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
           action={() => {
             stateRef.current = makeSnowState(1)
             resetInput()
+            runningRef.current = false
             setRunning(false)
             setTick((t) => t + 1)
             feedback("tap")
@@ -1192,9 +1343,9 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
       <Hint
         pal={pal}
         text={L(
-          "点 ◀ ▶ 走一步，按住不动连续走、松手停；↑ 跳跃，◎ 射雪球。敌人冻满 3 发后撞上去，雪球滚动撞飞其他敌人得分，全部清除过关。",
-          "點 ◀ ▶ 走一步，按住不動連續走、鬆手停；↑ 跳躍，◎ 射雪球。敵人凍滿 3 發後撞上去，雪球滾動撞飛其他敵人得分，全部清除過關。",
-          "Tap ◀ ▶ to step, hold to keep walking, release to stop. ↑ jumps, ◎ shoots snow. Freeze an enemy 3 times, then bump it to roll the snowball through the rest."
+          "舞台手势：按住左右拖动连续走、松手停，上滑跳跃，点按舞台射雪球。也可以用按钮：点 ◀ ▶ 走一步、按住连续走，↑ 跳跃，◎ 射雪球。敌人冻满 3 发后撞上去，雪球滚动撞飞其他敌人得分，全部清除过关。",
+          "舞台手勢：按住左右拖動連續走、鬆手停，上滑跳躍，點按舞台射雪球。也可以用按鈕：點 ◀ ▶ 走一步、按住連續走，↑ 跳躍，◎ 射雪球。敵人凍滿 3 發後撞上去，雪球滾動撞飛其他敵人得分，全部清除過關。",
+          "Stage gestures: drag left/right to walk, release to stop; swipe up to jump; tap the stage to shoot. Buttons also work: tap ◀ ▶ to step, hold to walk, ↑ jumps, ◎ shoots. Freeze an enemy 3 times, then bump it to roll the snowball through the rest."
         )}
       />
     </Screen>

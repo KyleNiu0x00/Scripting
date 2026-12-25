@@ -178,7 +178,7 @@ export function isSudokuComplete(board: number[]): boolean {
   return board.every((v) => v !== 0) && sudokuConflicts(board).length === 0
 }
 
-const SUDOKU_CELL = 35 // 棋盘总宽345，390屏内容宽354留余量（36时顶格354）
+const SUDOKU_CELL = 34 // 棋盘总宽336，375屏内容宽339也放得下
 const SUDOKU_HINT_LIMIT = 3
 
 export function SudokuGame({ lang, pal, feedback, onBack }: Props) {
@@ -199,7 +199,8 @@ export function SudokuGame({ lang, pal, feedback, onBack }: Props) {
   const best = bestMap[difficulty] || 0
   const selVal = selected >= 0 ? board[selected] : 0
 
-  function newGame(diff: SudokuDifficulty) {
+  function newGame(diff: SudokuDifficulty, force = false) {
+    if (!force && diff === difficulty) return // 点当前档位不误重置进度
     const g = generateSudoku(diff)
     setDifficulty(diff)
     setGame(g)
@@ -218,7 +219,7 @@ export function SudokuGame({ lang, pal, feedback, onBack }: Props) {
     if (!isSudokuComplete(next)) return false
     setWon(true)
     feedback("win")
-    if (best === 0 || seconds < best) {
+    if (bestMap[difficulty] === undefined || seconds < best) {
       setBestMap({ ...bestMap, [difficulty]: seconds })
     }
     return true
@@ -228,6 +229,10 @@ export function SudokuGame({ lang, pal, feedback, onBack }: Props) {
     if (won) return
     if (selected < 0 || game.puzzle[selected] !== 0 || hinted.includes(selected)) {
       feedback("error")
+      return
+    }
+    if (d !== 0 && board[selected] !== d && board.filter((v) => v === d).length >= 9) {
+      feedback("error") // 该数字已填满9个，再填必然冲突
       return
     }
     const next = board.map((v, i) => (i === selected ? d : v))
@@ -308,16 +313,19 @@ export function SudokuGame({ lang, pal, feedback, onBack }: Props) {
         frame={{ width: SUDOKU_CELL, height: SUDOKU_CELL }}
         background={{ style: bg, shape: { type: "rect", cornerRadius: 6 } }}
       >
-        <Text
-          font={19}
-          fontWeight={given ? "bold" : "semibold"}
-          foregroundStyle={
-            isSel ? "#FFFFFF" : given ? pal.text : isHint ? "#12B76A" : accent
-          }
-          lineLimit={1}
-        >
-          {board[idx] === 0 ? " " : String(board[idx])}
-        </Text>
+        {/* 子内容铺满 frame，否则 overlay 点击层只覆盖文字大小（华容道真机实测） */}
+        <VStack frame={{ width: SUDOKU_CELL, height: SUDOKU_CELL }}>
+          <Text
+            font={19}
+            fontWeight={given ? "bold" : "semibold"}
+            foregroundStyle={
+              isSel ? "#FFFFFF" : given ? pal.text : isHint ? "#12B76A" : accent
+            }
+            lineLimit={1}
+          >
+            {board[idx] === 0 ? " " : String(board[idx])}
+          </Text>
+        </VStack>
       </VStack>
     )
   }
@@ -360,17 +368,17 @@ export function SudokuGame({ lang, pal, feedback, onBack }: Props) {
 
       <GlassCard pal={pal} padding={14}>
         <HStack alignment="center" frame={{ maxWidth: "infinity" }}>
-          <Text font={15} fontWeight="semibold" foregroundStyle={pal.text} lineLimit={1}>
+          <Text font={15} fontWeight="semibold" foregroundStyle={pal.text} lineLimit={1} minScaleFactor={0.75}>
             {L(`用时 ${formatClock(seconds)}`, `用時 ${formatClock(seconds)}`, `Time ${formatClock(seconds)}`)}
           </Text>
           <Spacer />
-          <Text font={15} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1}>
-            {best
+          <Text font={15} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1} minScaleFactor={0.75}>
+            {bestMap[difficulty] !== undefined
               ? L(`最佳 ${formatClock(best)}`, `最佳 ${formatClock(best)}`, `Best ${formatClock(best)}`)
               : L("最佳 —", "最佳 —", "Best —")}
           </Text>
           <Spacer />
-          <Text font={15} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1}>
+          <Text font={15} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1} minScaleFactor={0.75}>
             {L(
               `提示剩 ${SUDOKU_HINT_LIMIT - hintsUsed}`,
               `提示剩 ${SUDOKU_HINT_LIMIT - hintsUsed}`,
@@ -380,7 +388,7 @@ export function SudokuGame({ lang, pal, feedback, onBack }: Props) {
         </HStack>
       </GlassCard>
 
-      <HStack spacing={5} frame={{ maxWidth: "infinity" }}>
+      <HStack spacing={4} frame={{ maxWidth: "infinity" }}>
         <Spacer />
         {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => {
           const done = digitCount(d) >= 9
@@ -389,27 +397,30 @@ export function SudokuGame({ lang, pal, feedback, onBack }: Props) {
               key={d}
               spacing={0}
               overlay={<HitLayer radius={12} action={() => place(d)} />}
-              frame={{ width: 34, height: 52 }}
+              frame={{ width: 33, height: 52 }}
               background={{
                 style: selVal === d ? accent : pal.chip,
                 shape: { type: "rect", cornerRadius: 12 },
               }}
             >
-              <Text
-                font={20}
-                fontWeight="bold"
-                foregroundStyle={selVal === d ? "#FFFFFF" : done ? pal.faint : pal.text}
-                lineLimit={1}
-              >
-                {String(d)}
-              </Text>
-              <Text
-                font={10}
-                foregroundStyle={selVal === d ? "#FFFFFF" : pal.faint}
-                lineLimit={1}
-              >
-                {String(Math.max(0, 9 - digitCount(d)))}
-              </Text>
+              {/* 子内容铺满 frame，否则点击层只覆盖两行文字大小 */}
+              <VStack spacing={0} frame={{ width: 33, height: 52 }}>
+                <Text
+                  font={20}
+                  fontWeight="bold"
+                  foregroundStyle={selVal === d ? "#FFFFFF" : done ? pal.faint : pal.text}
+                  lineLimit={1}
+                >
+                  {String(d)}
+                </Text>
+                <Text
+                  font={10}
+                  foregroundStyle={selVal === d ? "#FFFFFF" : pal.faint}
+                  lineLimit={1}
+                >
+                  {String(Math.max(0, 9 - digitCount(d)))}
+                </Text>
+              </VStack>
             </VStack>
           )
         })}
@@ -461,7 +472,7 @@ export function SudokuGame({ lang, pal, feedback, onBack }: Props) {
         />
       )}
 
-      <PrimaryButton pal={pal} title={L("新局", "新局", "New Game")} action={() => newGame(difficulty)} />
+      <PrimaryButton pal={pal} title={L("新局", "新局", "New Game")} action={() => newGame(difficulty, true)} />
     </Screen>
   )
 }
@@ -500,6 +511,41 @@ export function slideTile(board: number[], size: number, idx: number): number[] 
   return next
 }
 
+export type SlidingSwipeResult =
+  | { kind: "ignore" }
+  | { kind: "invalid" }
+  | { kind: "move"; target: number }
+
+/**
+ * 华容道滑动判定：手指在 idx 方块上滑动 dx/dy（pt，向右/向下为正）。
+ * - 主轴位移 < threshold：ignore（小滑动/误触，不反馈、不计步）
+ * - 斜滑按主轴取方向（|dx|>=|dy| 取水平，否则垂直）
+ * - 只有朝相邻空格方向滑才 move，target 为空格下标；其余（错方向、
+ *   非相邻方块、在空格上滑）为 invalid。
+ */
+export function resolveSlidingSwipe(
+  board: number[],
+  size: number,
+  idx: number,
+  dx: number,
+  dy: number,
+  threshold = 20,
+): SlidingSwipeResult {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return { kind: "ignore" }
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < threshold) return { kind: "ignore" }
+  if (idx < 0 || idx >= board.length || board[idx] === 0) return { kind: "invalid" }
+  const blank = board.indexOf(0)
+  const r = Math.floor(idx / size)
+  const c = idx % size
+  const br = Math.floor(blank / size)
+  const bc = blank % size
+  const horizontal = Math.abs(dx) >= Math.abs(dy)
+  const towardBlank = horizontal
+    ? br === r && bc === c + Math.sign(dx)
+    : bc === c && br === r + Math.sign(dy)
+  return towardBlank ? { kind: "move", target: blank } : { kind: "invalid" }
+}
+
 /**
  * 打乱：从完成态随机移动（不走回头路），保证可解。
  * 3x3 走 80 步、4x4 走 160 步；若恰好回到完成态继续走。
@@ -531,14 +577,29 @@ export function SlidingGame({ lang, pal, feedback, onBack }: Props) {
     {},
   )
 
+  const boardRef = useRef(board)
+  const movesRef = useRef(0)
+  const sizeRef = useRef(size)
+  const wonRef = useRef(false)
+  // 一次滑动只处理一次；滑动后短暂抑制随之而来的 tap，避免一步变两步
+  const swipeHandledRef = useRef(false)
+  const suppressTapRef = useRef(false)
   const accent = TOOL_COLORS.sliding[0]
   const best = bestMap[String(size)]
   const gap = 6
   const cell = size === 3 ? 104 : 76 // 总宽340/338，390屏不顶格
 
-  function newGame(nextSize: number) {
+  function newGame(nextSize: number, force = false) {
+    if (!force && nextSize === size) return
+    const fresh = shuffleSliding(nextSize)
+    boardRef.current = fresh
+    movesRef.current = 0
+    sizeRef.current = nextSize
+    wonRef.current = false
+    swipeHandledRef.current = false
+    suppressTapRef.current = false
     setSize(nextSize)
-    setBoard(shuffleSliding(nextSize))
+    setBoard(fresh)
     setMoves(0)
     setStarted(false)
     setWon(false)
@@ -546,26 +607,53 @@ export function SlidingGame({ lang, pal, feedback, onBack }: Props) {
     feedback("flip")
   }
 
-  function tap(idx: number) {
-    if (won) return
-    const next = slideTile(board, size, idx)
-    if (!next) {
-      feedback("error")
-      return
-    }
-    const nextMoves = moves + 1
+  function applySlide(idx: number): boolean {
+    if (wonRef.current) return false
+    const curSize = sizeRef.current
+    const next = slideTile(boardRef.current, curSize, idx)
+    if (!next) return false
+    const nextMoves = movesRef.current + 1
+    boardRef.current = next
+    movesRef.current = nextMoves
     setBoard(next)
     setMoves(nextMoves)
     setStarted(true)
     if (isSlidingSolved(next)) {
+      wonRef.current = true
       setWon(true)
       feedback("win")
       if (!best || nextMoves < best.moves || (nextMoves === best.moves && seconds < best.time)) {
-        setBestMap({ ...bestMap, [String(size)]: { moves: nextMoves, time: seconds } })
+        setBestMap({ ...bestMap, [String(curSize)]: { moves: nextMoves, time: seconds } })
       }
     } else {
       feedback("tap")
     }
+    return true
+  }
+
+  /** 点按兜底：点空格旁边的方块滑动 */
+  function tap(idx: number) {
+    if (suppressTapRef.current || wonRef.current) return
+    if (!applySlide(idx)) feedback("error")
+  }
+
+  /** 手势：在方块上朝空格滑动；错方向滑给一次 error 反馈，不动不计步 */
+  function swipe(idx: number, dx: number, dy: number) {
+    if (swipeHandledRef.current || wonRef.current) return
+    const res = resolveSlidingSwipe(boardRef.current, sizeRef.current, idx, dx, dy)
+    if (res.kind === "ignore") return
+    swipeHandledRef.current = true
+    suppressTapRef.current = true
+    if (res.kind === "move") applySlide(idx)
+    else feedback("error")
+  }
+
+  function swipeEnded() {
+    swipeHandledRef.current = false
+    // tap 若紧随滑动结束触发，仍在抑制窗口内；稍后放行正常点按
+    setTimeout(() => {
+      suppressTapRef.current = false
+    }, 80)
   }
 
   const cellView = (idx: number) => {
@@ -574,7 +662,24 @@ export function SlidingGame({ lang, pal, feedback, onBack }: Props) {
     return (
       <VStack
         key={idx}
-        overlay={<HitLayer radius={16} action={() => tap(idx)} />}
+        overlay={
+          // 整格手势层：定死宽高铺满方块，点按与滑动都在同一层接，
+          // 避免 overlay 点击层挡住父视图拖动手势
+          <VStack
+            frame={{ width: cell, height: cell }}
+            background={{
+              style: "rgba(0,0,0,0.001)",
+              shape: { type: "rect", cornerRadius: 16 },
+            }}
+            onTapGesture={() => tap(idx)}
+            onDragGesture={{
+              minDistance: 8,
+              onChanged: (details: any) =>
+                swipe(idx, details.translation.width, details.translation.height),
+              onEnded: swipeEnded,
+            }}
+          />
+        }
         frame={{ width: cell, height: cell }}
         background={{
           style:
@@ -593,14 +698,17 @@ export function SlidingGame({ lang, pal, feedback, onBack }: Props) {
             : ({ glass: UIGlass.regular().interactive(), shape: { type: "rect", cornerRadius: 16 } } as any)
         }
       >
-        <Text
-          font={size === 3 ? 40 : 32}
-          fontWeight="bold"
-          foregroundStyle={home ? "#FFFFFF" : pal.text}
-          lineLimit={1}
-        >
-          {v === 0 ? " " : String(v)}
-        </Text>
+        {/* 子内容铺满 frame，否则 overlay 点击层只覆盖中间文字（Kyle 真机实测整块点不动） */}
+        <VStack frame={{ width: cell, height: cell }}>
+          <Text
+            font={size === 3 ? 40 : 32}
+            fontWeight="bold"
+            foregroundStyle={home ? "#FFFFFF" : pal.text}
+            lineLimit={1}
+          >
+            {v === 0 ? " " : String(v)}
+          </Text>
+        </VStack>
       </VStack>
     )
   }
@@ -618,7 +726,7 @@ export function SlidingGame({ lang, pal, feedback, onBack }: Props) {
         <Spacer />
         <VStack
           spacing={gap}
-          padding={8}
+          padding={7}
           background={{ style: pal.card, shape: { type: "rect", cornerRadius: 22 } }}
         >
           {Array.from({ length: size }, (_, r) => (
@@ -632,15 +740,15 @@ export function SlidingGame({ lang, pal, feedback, onBack }: Props) {
 
       <GlassCard pal={pal} padding={14}>
         <HStack alignment="center" frame={{ maxWidth: "infinity" }}>
-          <Text font={15} fontWeight="semibold" foregroundStyle={pal.text} lineLimit={1}>
+          <Text font={15} fontWeight="semibold" foregroundStyle={pal.text} lineLimit={1} minScaleFactor={0.75}>
             {L(`步数 ${moves}`, `步數 ${moves}`, `Moves ${moves}`)}
           </Text>
           <Spacer />
-          <Text font={15} fontWeight="semibold" foregroundStyle={pal.text} lineLimit={1}>
+          <Text font={15} fontWeight="semibold" foregroundStyle={pal.text} lineLimit={1} minScaleFactor={0.75}>
             {L(`用时 ${formatClock(seconds)}`, `用時 ${formatClock(seconds)}`, `Time ${formatClock(seconds)}`)}
           </Text>
           <Spacer />
-          <Text font={15} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1}>
+          <Text font={15} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1} minScaleFactor={0.75}>
             {best
               ? L(
                   `最佳 ${best.moves} 步 · ${formatClock(best.time)}`,
@@ -666,9 +774,9 @@ export function SlidingGame({ lang, pal, feedback, onBack }: Props) {
         <Hint
           pal={pal}
           text={L(
-            "点空格旁边的方块滑动，把数字排成顺序",
-            "點空格旁邊的方塊滑動，把數字排成順序",
-            "Tap a tile next to the blank to slide it into order",
+            "在空格旁边的方块上朝空格滑动（也可点按方块），把数字排成顺序",
+            "在空格旁邊的方塊上朝空格滑動（也可點按方塊），把數字排成順序",
+            "Swipe a tile next to the blank toward the blank (or tap it) to put the numbers in order",
           )}
         />
       )}
@@ -676,7 +784,7 @@ export function SlidingGame({ lang, pal, feedback, onBack }: Props) {
       <PrimaryButton
         pal={pal}
         title={L("重新打乱", "重新打亂", "Shuffle Again")}
-        action={() => newGame(size)}
+        action={() => newGame(size, true)}
       />
     </Screen>
   )
@@ -793,13 +901,17 @@ export function gomokuBestMove(board: number[], ai: number = 2, human: number = 
       }
   }
   if (stones === 0) return Math.floor(GOMOKU_SIZE / 2) * GOMOKU_SIZE + Math.floor(GOMOKU_SIZE / 2)
+  for (const idx of near) {
+    if (gomokuPointScore(board, idx, ai) >= 100000) return idx // 能赢直接赢(优先于堵)
+  }
+  for (const idx of near) {
+    if (gomokuPointScore(board, idx, human) >= 100000) return idx // 必须堵五连
+  }
   let bestIdx = -1
   let bestScore = -1
   for (const idx of near) {
     const attack = gomokuPointScore(board, idx, ai)
-    if (attack >= 100000) return idx // 能赢直接赢
     const defend = gomokuPointScore(board, idx, human)
-    if (defend >= 100000) return idx // 必须堵五连
     const r = Math.floor(idx / GOMOKU_SIZE)
     const c = idx % GOMOKU_SIZE
     const centerBonus = 13 - (Math.abs(r - 6) + Math.abs(c - 6))
@@ -812,7 +924,7 @@ export function gomokuBestMove(board: number[], ai: number = 2, human: number = 
   return bestIdx
 }
 
-const GOMOKU_CELL = 25 // 棋盘总宽341，390屏内容宽354留余量（26时顶格354）
+const GOMOKU_CELL = 25 // 棋盘总宽337(padding6)，375屏内容宽339放得下
 
 export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
   const L = makeL(lang)
@@ -828,6 +940,7 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
     { black: 0, white: 0, draw: 0 },
   )
   const aiTimer = useRef<any>(null)
+  const busyRef = useRef(false) // 连点锁: 落子后到状态刷新前不接受第二下
 
   useEffect(
     () => () => {
@@ -835,6 +948,11 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
     },
     [],
   )
+
+  // 状态刷新后释放连点锁(AI思考期由 thinking 继续锁定)
+  useEffect(() => {
+    if (!thinking) busyRef.current = false
+  }, [history, thinking])
 
   const over = winner !== 0 || draw
   const turn: GomokuStone = history.length % 2 === 0 ? 1 : 2
@@ -848,8 +966,10 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
     setThinking(false)
   }
 
-  function reset(nextMode: "ai" | "duo") {
+  function reset(nextMode: "ai" | "duo", force = false) {
+    if (!force && nextMode === mode) return
     clearAiTimer()
+    busyRef.current = false
     setMode(nextMode)
     setBoard(new Array(GOMOKU_SIZE * GOMOKU_SIZE).fill(0))
     setHistory([])
@@ -892,16 +1012,21 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
   }
 
   function tap(idx: number) {
-    if (over || thinking || board[idx] !== 0) return
+    if (over || thinking || busyRef.current || board[idx] !== 0) return
     if (mode === "ai" && turn !== 1) return
+    busyRef.current = true
     const after = applyMove(board, history, idx)
-    if (after.ended || mode !== "ai") return
+    if (after.ended || mode !== "ai") {
+      setTimeout(() => { busyRef.current = false }, 0)
+      return
+    }
     setThinking(true)
     aiTimer.current = setTimeout(() => {
       aiTimer.current = null
       setThinking(false)
       const aiIdx = gomokuBestMove(after.board, 2, 1)
       if (aiIdx >= 0) applyMove(after.board, after.history, aiIdx)
+      busyRef.current = false
     }, 380)
   }
 
@@ -911,6 +1036,11 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
       return
     }
     clearAiTimer()
+    busyRef.current = false
+    // 终局后悔棋先回滚战绩, 再胜只计一次(不刷分)
+    if (winner === 1) setScore({ ...score, black: Math.max(0, score.black - 1) })
+    else if (winner === 2) setScore({ ...score, white: Math.max(0, score.white - 1) })
+    else if (draw) setScore({ ...score, draw: Math.max(0, score.draw - 1) })
     const steps = mode === "ai" ? Math.min(2, history.length) : 1
     const nextHistory = history.slice(0, history.length - steps)
     const nextBoard = new Array(GOMOKU_SIZE * GOMOKU_SIZE).fill(0)
@@ -933,7 +1063,7 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
     return (
       <VStack
         key={idx}
-        overlay={<HitLayer radius={0} action={() => tap(idx)} />}
+        overlay={<HitLayer radius={2} action={() => tap(idx)} />}
         frame={{ width: GOMOKU_CELL, height: GOMOKU_CELL }}
         background={{
           style: pal.dark
@@ -946,6 +1076,8 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
           shape: { type: "rect", cornerRadius: 0 },
         }}
       >
+        {/* 每格必须有子视图撑住 overlay 点击层：空位无子视图时点击层塌陷，落不了子（真机实测） */}
+        <VStack frame={{ width: GOMOKU_CELL, height: GOMOKU_CELL }}>
         {v !== 0 ? (
           <VStack
             frame={{ width: 20, height: 20 }}
@@ -962,7 +1094,12 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
               />
             ) : null}
           </VStack>
-        ) : null}
+        ) : (
+          <Text font={10} foregroundStyle="rgba(0,0,0,0)" lineLimit={1}>
+            ·
+          </Text>
+        )}
+        </VStack>
       </VStack>
     )
   }
@@ -1008,7 +1145,7 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
         <Spacer />
         <VStack
           spacing={0}
-          padding={8}
+          padding={6}
           background={{ style: pal.card, shape: { type: "rect", cornerRadius: 18 } }}
         >
           {Array.from({ length: GOMOKU_SIZE }, (_, r) => (
@@ -1063,7 +1200,7 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
       <PrimaryButton
         pal={pal}
         title={L("新对局", "新對局", "New Game")}
-        action={() => reset(mode)}
+        action={() => reset(mode, true)}
       />
     </Screen>
   )

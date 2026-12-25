@@ -96,12 +96,22 @@ function wavBytes(samples: number[]): Uint8Array {
 }
 
 /** 返回可播放的音效文件路径（不存在则合成缓存） */
+const KINDS = ["tap", "pop", "flip", "spin", "win", "boom", "error"]
+
 export function soundFile(pack: string, kind: string): string {
+  const safePack = PACKS[pack] ? pack : "bell"
+  const safeKind = KINDS.includes(kind) ? kind : "tap"
   const dir = Path.join(FileManager.documentsDirectory, "xiaoyouxi", "sounds")
-  const file = Path.join(dir, pack + "_" + kind + ".wav")
-  if (!FileManager.existsSync(file)) {
-    if (!FileManager.existsSync(dir)) void FileManager.createDirectory(dir, true)
-    const data = Data.fromUint8Array(wavBytes(synth(pack, kind)))
+  // 文件名带版本：合成算法变更或旧缓存损坏时换名重建
+  const file = Path.join(dir, safePack + "_" + safeKind + "_v2.wav")
+  let ok = false
+  try {
+    ok = FileManager.existsSync(file) && FileManager.statSync(file).size > 44
+  } catch {}
+  if (!ok) {
+    // 同步建目录：异步建目录紧接着同步写文件会竞态，首次播放必丢
+    if (!FileManager.existsSync(dir)) FileManager.createDirectorySync(dir, true)
+    const data = Data.fromUint8Array(wavBytes(synth(safePack, safeKind)))
     if (data) FileManager.writeAsDataSync(file, data)
   }
   return file
