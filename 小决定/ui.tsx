@@ -70,11 +70,15 @@ export function TopBar({
   title,
   leftIcon,
   onLeft,
+  rightIcon,
+  onRight,
 }: {
   pal: Palette
   title: string
   leftIcon: string
   onLeft: () => void
+  rightIcon?: string
+  onRight?: () => void
 }) {
   return (
     <ZStack frame={{ maxWidth: "infinity" }} padding={{ horizontal: 16, top: 6, bottom: 12 }}>
@@ -99,6 +103,16 @@ export function TopBar({
           </VStack>
         </Button>
         <Spacer />
+        {rightIcon && onRight ? (
+          <VStack
+            frame={{ width: 46, height: 46 }}
+            background={{ style: pal.card, shape: "circle" }}
+            glassEffect={{ glass: UIGlass.regular().interactive(), shape: { type: "rect", cornerRadius: 23 } } as any}
+            overlay={<HitLayer radius={23} action={onRight} />}
+          >
+            <Image systemName={rightIcon} font={18} fontWeight="semibold" foregroundStyle={pal.accent} />
+          </VStack>
+        ) : null}
       </HStack>
     </ZStack>
   )

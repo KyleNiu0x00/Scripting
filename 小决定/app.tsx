@@ -4,7 +4,7 @@
  * 卡片与顶栏用 Liquid Glass 玻璃效果，图标为 icons.tsx 原创重绘。
  */
 
-import { GeometryReader, HStack, Image, ScrollView, Spacer, Text, VStack, ZStack, useColorScheme, useMemo, useState } from "scripting"
+import { GeometryReader, HStack, Image, Navigation, ScrollView, Spacer, Text, VStack, ZStack, useColorScheme, useMemo, useState } from "scripting"
 import { Appearance, Lang, Prefs, SOUND_PACKS, SoundPack, loadPrefs, makeFeedback, makeL, palette, savePrefs } from "./theme"
 import { Backdrop, GlassCard, HitLayer, TopBar } from "./ui"
 import { BrandMark } from "./brand"
@@ -38,6 +38,7 @@ const TOOLS: ToolDef[] = [
 ]
 
 export default function App() {
+  const dismiss = Navigation.useDismiss()
   const systemScheme = useColorScheme()
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs())
   const [route, setRoute] = useState<string>("home")
@@ -90,7 +91,7 @@ export default function App() {
         <ZStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
           <Backdrop pal={pal} />
           <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-            <TopBar pal={pal} title={L("选一下", "選一下", "Pick One")} leftIcon="gearshape.fill" onLeft={() => { feedback("tap"); setRoute("settings") }} />
+            <TopBar pal={pal} title={L("选一下", "選一下", "Pick One")} leftIcon="gearshape.fill" onLeft={() => { feedback("tap"); setRoute("settings") }} rightIcon="xmark" onRight={() => dismiss()} />
             <GeometryReader>
               {(proxy) => {
                 // 卡片尺寸按屏宽算死：Button 会把 maxWidth 收缩到内容宽（1.1.0 真机实测成窄胶囊），
@@ -374,7 +375,7 @@ function Settings({
         <VStack spacing={2} frame={{ maxWidth: "infinity" }} padding={{ horizontal: 16, bottom: 10 }}>
           <BrandMark dark={pal.dark} subColor={pal.sub} />
           <Text font={12} foregroundStyle={pal.faint} multilineTextAlignment="center" frame={{ maxWidth: "infinity" }}>
-            {L("小决定 1.4.1 · 18 种玩法，纠结时选一下", "小決定 1.4.1 · 18 種玩法，糾結時選一下", "Little Decision 1.4.1 · 18 ways to decide")}
+            {L("小决定 1.4.2 · 18 种玩法，纠结时选一下", "小決定 1.4.2 · 18 種玩法，糾結時選一下", "Little Decision 1.4.2 · 18 ways to decide")}
           </Text>
         </VStack>
       </VStack>
