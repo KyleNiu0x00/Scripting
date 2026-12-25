@@ -8,7 +8,7 @@
 
 | 脚本 | 版本 | 说明 | 导入 |
 | --- | --- | --- | --- |
-| [天气日程小组件数据版](天气日程小组件数据版) | 1.3.9 | 四数据源可选（彩云/中国天气/和风/Open-Meteo），白天纯白、夜间深蓝，跟随系统 | [点击安装](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Fweather-calendar-data.scripting%22%5D) |
+| [天气日程小组件数据版](天气日程小组件数据版) | 1.4.0 | 四数据源可选（彩云/中国天气/和风/Open-Meteo），白天纯白、夜间深蓝，跟随系统 | [点击安装](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Fweather-calendar-data.scripting%22%5D) |
 | [排班日历](排班日历) | 1.4.3 | 农历排班：选班自动跳下一天、月份抽屉健力宝字标、全套小组件+统计 | [点击安装](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Fshift-calendar.scripting%22%5D) |
 
 ## 说明

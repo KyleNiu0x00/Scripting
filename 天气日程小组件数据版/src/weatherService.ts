@@ -37,6 +37,7 @@ export interface CaiyunResponse {
   server_time?: number
   _fetchedAt?: number
   _stale?: boolean
+  _attribution?: string
   result?: {
     alert?: {
       content?: CaiyunAlertItem[]
@@ -664,20 +665,23 @@ export async function getChinaWeatherData(
 }
 
 
-// ---------- 和风天气数据源 ----------
-function qweatherCodeToSkycon(code: string): string {
+// ---------- 和风天气数据源（v1 接口，API KEY 认证） ----------
+// 2026-12 迁移：预报 /weather/v1/current|hourly|daily、预警 /weatheralert/v1/current、
+// 空气质量 /airquality/v1/current；旧 v7 接口将陆续停服。认证仍用 ?key= + 专属 API Host。
+function qweatherCodeToSkycon(code: string, night = false): string {
   const n = parseInt(code, 10)
-  if (n === 100) return "CLEAR_DAY"
+  // v1 无夜间码 150-153，按本地时间判昼夜；旧码保留兼容
+  if (n === 100 || n === 900) return night ? "CLEAR_NIGHT" : "CLEAR_DAY"
   if (n === 150) return "CLEAR_NIGHT"
-  if (n === 101 || n === 102 || n === 103) return "PARTLY_CLOUDY_DAY"
+  if (n === 101 || n === 102 || n === 103) return night ? "PARTLY_CLOUDY_NIGHT" : "PARTLY_CLOUDY_DAY"
   if (n === 151 || n === 152 || n === 153) return "PARTLY_CLOUDY_NIGHT"
-  if (n === 104) return "CLOUDY"
-  if (n === 300 || n === 305 || n === 309 || n === 314) return "LIGHT_RAIN"
+  if (n === 104 || n === 901 || n === 999) return "CLOUDY"
+  if (n === 300 || n === 305 || n === 309 || n === 314 || n === 399) return "LIGHT_RAIN"
   if (n === 301 || n === 302 || n === 303 || n === 304 || n === 306 || n === 315) return "MODERATE_RAIN"
   if (n === 307 || n === 308 || n === 316) return "HEAVY_RAIN"
   if (n >= 310 && n <= 313) return n === 313 ? "LIGHT_RAIN" : "STORM_RAIN"
   if (n === 317 || n === 318) return "STORM_RAIN"
-  if (n === 400 || n === 404 || n === 405 || n === 406 || n === 407 || n === 408) return "LIGHT_SNOW"
+  if (n === 400 || n === 404 || n === 405 || n === 406 || n === 407 || n === 408 || n === 499) return "LIGHT_SNOW"
   if (n === 401 || n === 409) return "MODERATE_SNOW"
   if (n === 402 || n === 410) return "HEAVY_SNOW"
   if (n === 403) return "STORM_SNOW"
@@ -690,6 +694,21 @@ function qweatherCodeToSkycon(code: string): string {
   return "CLOUDY"
 }
 
+function qweatherCompassText(compass: string): string {
+  const texts: Record<string, string> = {
+    n: "北风", nne: "东北风", ne: "东北风", ene: "东北风",
+    e: "东风", ese: "东南风", se: "东南风", sse: "东南风",
+    s: "南风", ssw: "西南风", sw: "西南风", wsw: "西南风",
+    w: "西风", wnw: "西北风", nw: "西北风", nnw: "西北风",
+    none: "无持续风向", vrb: "旋转风",
+  }
+  return texts[String(compass || "").toLowerCase()] ?? ""
+}
+
+function isNightHour(hour: number): boolean {
+  return hour >= 19 || hour < 6
+}
+
 export async function getQWeatherData(
   locationStr: string,
   config: WidgetConfig
@@ -700,109 +719,135 @@ export async function getQWeatherData(
     console.error("未配置和风天气 API Host / Key")
     return null
   }
-  const cacheKey = locationCacheKey("QWeatherCache2", locationStr)
+  const locObj = parseLocation(locationStr)
+  if (!locObj) return null
+  // v1 路径参数经纬度最多小数点后两位
+  const lat = locObj.lat.toFixed(2)
+  const lon = locObj.lon.toFixed(2)
+  const cacheKey = locationCacheKey("QWeatherCache3", locationStr)
   const entry = cacheEntry<CaiyunResponse>(cacheKey)
   if (entry?.value?.result && Date.now() - entry.time <= 600 * 1000) {
     return { ...entry.value, _fetchedAt: entry.time, _stale: false }
   }
-  const loc = encodeURIComponent(locationStr)
+  // v1 无 code 字段，成功看 HTTP ok + 关键字段；localTime=true 返回查询地本地时间
   const get = async (path: string) => {
     try {
-      const resp = await fetch(`https://${host}${path}?location=${loc}&key=${encodeURIComponent(key)}`, {
-        signal: AbortSignal.timeout(10000),
-      })
-      if (!resp.ok) return null
-      const json = await resp.json()
-      return json?.code === "200" ? json : null
-    } catch {
-      return null
-    }
-  }
-  const locObj = parseLocation(locationStr)
-  const getAirNew = async () => {
-    if (!locObj) return null
-    try {
       const resp = await fetch(
-        `https://${host}/airquality/v1/current/${locObj.lat}/${locObj.lon}?key=${encodeURIComponent(key)}`,
+        `https://${host}${path}?key=${encodeURIComponent(key)}&localTime=true`,
         { signal: AbortSignal.timeout(10000) }
       )
       if (!resp.ok) return null
-      const json = await resp.json()
-      const idx = (json?.indexes ?? []).find((i: any) => i.code === "cn-mee") ?? json?.indexes?.[0]
-      return idx?.aqi != null ? { now: { aqi: String(idx.aqi), category: idx.category } } : null
+      return await resp.json()
     } catch {
       return null
     }
   }
-  const [nowJ, hourJ, dayJ, warnJ, airOld, airNew] = await Promise.all([
-    get("/v7/weather/now"),
-    get("/v7/weather/24h"),
-    get("/v7/weather/7d"),
-    get("/v7/warning/now"),
-    get("/v7/air/now"),
-    getAirNew(),
+  const [nowJ, hourJ, dayJ, warnJ, airJ] = await Promise.all([
+    get(`/weather/v1/current/${lat}/${lon}`),
+    get(`/weather/v1/hourly/${lat}/${lon}`),
+    get(`/weather/v1/daily/${lat}/${lon}`),
+    get(`/weatheralert/v1/current/${lat}/${lon}`),
+    get(`/airquality/v1/current/${lat}/${lon}`),
   ])
-  const airJ = airNew ?? airOld
-  const now = nowJ?.now
-  if (!now) {
+  if (nowJ?.temperature?.value == null) {
     if (entry?.value?.result && Date.now() - entry.time <= 3 * 3600 * 1000) {
       return { ...entry.value, _fetchedAt: entry.time, _stale: true }
     }
     return null
   }
-  const aqi = parseInt(airJ?.now?.aqi, 10)
+  const airIdx =
+    (airJ?.indexes ?? []).find((i: any) => i.code === "cn-mee") ?? airJ?.indexes?.[0]
+  const aqi = airIdx?.aqi != null ? Math.round(Number(airIdx.aqi)) : NaN
+  // 官方要求：标注“和风天气”并完整展示 metadata.attributions
+  const attributions = Array.from(
+    new Set(
+      [nowJ, hourJ, dayJ, warnJ, airJ].flatMap(j =>
+        Array.isArray(j?.metadata?.attributions)
+          ? j.metadata.attributions.filter((a: any) => typeof a === "string" && a)
+          : []
+      )
+    )
+  )
+  const humidity = typeof nowJ.humidity === "number" ? nowJ.humidity : undefined
+  const windText = qweatherCompassText(nowJ.wind?.direction?.compass)
+  const windScale = nowJ.wind?.scale
   const data: CaiyunResponse = {
     status: "ok",
+    _attribution: attributions.length
+      ? `和风天气 ${attributions.join(" ")}`
+      : "和风天气",
     result: {
       alert: {
-        content: (warnJ?.warning ?? []).map((w: any) => ({
-          title: w.title || `${w.typeName || ""}${w.level || ""}预警`,
-        })),
+        // zeroResult=true 表示请求成功但当地无预警
+        content:
+          warnJ?.metadata?.zeroResult || !Array.isArray(warnJ?.alerts)
+            ? []
+            : warnJ.alerts
+                .filter((a: any) => a?.headline || a?.eventType?.name)
+                .map((a: any) => ({
+                  title: a.headline || `${a.eventType?.name || ""}预警`,
+                  description: a.description,
+                })),
       },
       realtime: {
-        temperature: parseFloat(now.temp),
-        apparent_temperature: parseFloat(now.feelsLike),
-        humidity: parseFloat(now.humidity) / 100,
-        skycon: qweatherCodeToSkycon(now.icon),
-        precipitation: { local: { intensity: parseFloat(now.precip) || 0 } },
+        temperature: Number(nowJ.temperature.value),
+        apparent_temperature:
+          nowJ.feelsLike?.value != null ? Number(nowJ.feelsLike.value) : undefined,
+        // v1 湿度为 0-1，不再除以 100
+        humidity,
+        skycon: qweatherCodeToSkycon(
+          nowJ.condition?.code,
+          isNightHour(new Date().getHours())
+        ),
+        precipitation: {
+          local: { intensity: Number(nowJ.precipitation?.amount?.value) || 0 },
+        },
         air_quality: Number.isFinite(aqi)
           ? {
               aqi: { chn: aqi, usa: aqi },
-              description: { chn: airJ.now.category || chinaAqiDesc(aqi), usa: airJ.now.category || chinaAqiDesc(aqi) },
+              description: {
+                chn: airIdx.category || chinaAqiDesc(aqi),
+                usa: airIdx.category || chinaAqiDesc(aqi),
+              },
             }
           : undefined,
       },
       hourly: {
-        temperature: (hourJ?.hourly ?? []).map((h: any) => ({
-          datetime: h.fxTime,
-          value: parseFloat(h.temp),
+        temperature: (hourJ?.hours ?? []).map((h: any) => ({
+          datetime: h.forecastTime,
+          value: Number(h.temperature?.value),
         })),
-        precipitation: (hourJ?.hourly ?? []).map((h: any) => ({
-          datetime: h.fxTime,
-          value: parseFloat(h.precip) || 0,
+        precipitation: (hourJ?.hours ?? []).map((h: any) => ({
+          datetime: h.forecastTime,
+          value: Number(h.precipitation?.amount?.value) || 0,
         })),
-        skycon: (hourJ?.hourly ?? []).map((h: any) => ({
-          datetime: h.fxTime,
-          value: qweatherCodeToSkycon(h.icon),
+        skycon: (hourJ?.hours ?? []).map((h: any) => ({
+          datetime: h.forecastTime,
+          value: qweatherCodeToSkycon(
+            h.condition?.code,
+            isNightHour(new Date(h.forecastTime).getHours())
+          ),
         })),
       },
       daily: {
-        temperature: (dayJ?.daily ?? []).map((d: any) => ({
-          date: d.fxDate,
-          max: parseFloat(d.tempMax),
-          min: parseFloat(d.tempMin),
+        temperature: (dayJ?.days ?? []).map((d: any) => ({
+          date: String(d.forecastStartTime || "").slice(0, 10),
+          max: Number(d.temperatureMax?.value),
+          min: Number(d.temperatureMin?.value),
         })),
-        skycon: (dayJ?.daily ?? []).map((d: any) => ({
-          date: d.fxDate,
-          value: qweatherCodeToSkycon(d.iconDay),
+        skycon: (dayJ?.days ?? []).map((d: any) => ({
+          date: String(d.forecastStartTime || "").slice(0, 10),
+          value: qweatherCodeToSkycon(d.daytime?.condition?.code),
         })),
-        astro: (dayJ?.daily ?? []).map((d: any) => ({
-          date: d.fxDate,
-          sunrise: { time: d.sunrise },
-          sunset: { time: d.sunset },
+        astro: (dayJ?.days ?? []).map((d: any) => ({
+          date: String(d.forecastStartTime || "").slice(0, 10),
+          sunrise: { time: String(d.astro?.sunrise || "").slice(11, 16) },
+          sunset: { time: String(d.astro?.sunset || "").slice(11, 16) },
         })),
       },
-      forecast_keypoint: `${now.windDir || ""}${now.windScale || ""}级 · 湿度${now.humidity || "--"}% · 和风天气`,
+      forecast_keypoint: `${windText}${windScale != null ? `${windScale}级` : ""} · 湿度${
+        humidity != null ? `${Math.round(humidity * 100)}%` : "--"
+      } · 和风天气${attributions.length ? ` ${attributions.join(" ")}` : ""}`,
     },
   }
   const fetchedAt = Date.now()
@@ -1185,7 +1230,9 @@ export async function buildWidgetModel(config: WidgetConfig): Promise<WidgetMode
           // 东风那一栏换成彩云的警告信息
           if (cy?.result) {
             qw.result.alert = cy.result.alert
-            qw.result.forecast_keypoint = cy.result.forecast_keypoint
+            qw.result.forecast_keypoint = qw._attribution
+              ? `${cy.result.forecast_keypoint || ""} · ${qw._attribution}`
+              : cy.result.forecast_keypoint
           }
           return qw
         })()
