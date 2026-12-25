@@ -239,10 +239,11 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
           <Chip pal={pal} title={L("挖掘", "挖掘", "Dig")} selected={mode === "dig"} action={() => setMode("dig")} />
           <Chip pal={pal} title={L("插旗", "插旗", "Flag")} selected={mode === "flag"} action={() => setMode("flag")} />
         </HStack>
-        <GeometryReader frame={{ maxWidth: "infinity", height: boardFrameH }}>
+        <VStack frame={{ maxWidth: "infinity", height: boardFrameH }}>
+          <GeometryReader>
           {(proxy) => {
             const cellSize = Math.max(
-              18,
+              12,
               Math.min(cap, Math.floor((proxy.size.width - (cfg.cols - 1) * spacing) / cfg.cols)),
             )
             const radius = Math.max(4, Math.floor(cellSize / 4))
@@ -304,7 +305,8 @@ export function MinesGame({ lang, pal, feedback, onBack }: Props) {
               </VStack>
             )
           }}
-        </GeometryReader>
+          </GeometryReader>
+        </VStack>
         <ResultBanner
           pal={pal}
           text={
@@ -530,9 +532,10 @@ export function G2048Game({ lang, pal, feedback, onBack }: Props) {
           <Spacer />
           <Chip pal={pal} title={L("撤销", "撤銷", "Undo")} selected={!!prev} action={undo} />
         </HStack>
-        <GeometryReader frame={{ maxWidth: "infinity", height: boardFrameH }}>
+        <VStack frame={{ maxWidth: "infinity", height: boardFrameH }}>
+          <GeometryReader>
           {(proxy) => {
-            const cellSize = Math.max(56, Math.min(cap, Math.floor((proxy.size.width - 3 * spacing) / 4)))
+            const cellSize = Math.max(40, Math.min(cap, Math.floor((proxy.size.width - 3 * spacing) / 4)))
             return (
               <VStack spacing={spacing} alignment="center" frame={{ maxWidth: "infinity", height: boardFrameH }}>
                 {[0, 1, 2, 3].map((r) => (
@@ -564,7 +567,8 @@ export function G2048Game({ lang, pal, feedback, onBack }: Props) {
               </VStack>
             )
           }}
-        </GeometryReader>
+          </GeometryReader>
+        </VStack>
         <VStack spacing={10} alignment="center" frame={{ maxWidth: "infinity" }}>
           {dirBtn("chevron.up", "up")}
           <HStack spacing={10}>
@@ -779,7 +783,8 @@ export function SnakeGame({ lang, pal, feedback, onBack }: Props) {
             {L(`最高 ${Math.max(best, score)}`, `最高 ${Math.max(best, score)}`, `Best ${Math.max(best, score)}`)}
           </Text>
         </HStack>
-        <GeometryReader frame={{ maxWidth: "infinity", height: canvasCap }}>
+        <VStack frame={{ maxWidth: "infinity", height: canvasCap }}>
+          <GeometryReader>
           {(proxy) => {
             const boardPx = Math.min(canvasCap, Math.floor(proxy.size.width))
             return (
@@ -832,7 +837,8 @@ export function SnakeGame({ lang, pal, feedback, onBack }: Props) {
               </VStack>
             )
           }}
-        </GeometryReader>
+          </GeometryReader>
+        </VStack>
         <VStack spacing={10} alignment="center" frame={{ maxWidth: "infinity" }}>
           {dirBtn("chevron.up", "up")}
           <HStack spacing={10}>

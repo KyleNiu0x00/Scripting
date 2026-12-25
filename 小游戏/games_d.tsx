@@ -346,7 +346,9 @@ export function GuessNumGame({ lang, pal, feedback, onBack }: Props) {
           </Text>
         ) : null}
 
-        <GeometryReader frame={{ maxWidth: "infinity", height: 246 }}>
+        {/* GeometryReader 不支持 frame（官方文档），高度必须由外层 VStack 定死，否则 ScrollView 里塌成 0 重叠 */}
+        <VStack frame={{ maxWidth: "infinity", height: 246 }}>
+        <GeometryReader>
           {(proxy) => {
             const cellW = Math.floor((proxy.size.width - 20) / 3)
             const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "back"]
@@ -361,6 +363,7 @@ export function GuessNumGame({ lang, pal, feedback, onBack }: Props) {
             )
           }}
         </GeometryReader>
+        </VStack>
 
         <PrimaryButton
           pal={pal}
@@ -611,9 +614,10 @@ export function ReversiGame({ lang, pal, feedback, onBack }: Props) {
           </HStack>
         </HStack>
 
-        <GeometryReader frame={{ maxWidth: "infinity", height: 384 }}>
+        <VStack frame={{ maxWidth: "infinity", height: 384 }}>
+        <GeometryReader>
           {(proxy) => {
-            const cell = Math.floor((proxy.size.width - 14) / 8)
+            const cell = Math.floor((proxy.size.width - 26) / 8)
             const boardW = cell * 8 + 14
             return (
               <HStack frame={{ maxWidth: "infinity", height: 384 }}>
@@ -645,6 +649,7 @@ export function ReversiGame({ lang, pal, feedback, onBack }: Props) {
             )
           }}
         </GeometryReader>
+        </VStack>
 
         {passed !== 0 && !over ? (
           <Text font={14} fontWeight="semibold" foregroundStyle={pal.accent} lineLimit={1} multilineTextAlignment="center" frame={{ maxWidth: "infinity" }}>
@@ -996,7 +1001,8 @@ export function MemoryGame({ lang, pal, feedback, onBack }: Props) {
           </Text>
         </HStack>
 
-        <GeometryReader frame={{ maxWidth: "infinity", height: pairs === 8 ? 424 : 360 }}>
+        <VStack frame={{ maxWidth: "infinity", height: pairs === 8 ? 424 : 360 }}>
+        <GeometryReader>
           {(proxy) => {
             const cellW = Math.floor((proxy.size.width - (cols - 1) * 8) / cols)
             const cellH = Math.floor(cellW * 1.18)
@@ -1012,6 +1018,7 @@ export function MemoryGame({ lang, pal, feedback, onBack }: Props) {
             )
           }}
         </GeometryReader>
+        </VStack>
 
         <Hint
           pal={pal}

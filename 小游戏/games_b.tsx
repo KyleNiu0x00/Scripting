@@ -178,7 +178,7 @@ export function isSudokuComplete(board: number[]): boolean {
   return board.every((v) => v !== 0) && sudokuConflicts(board).length === 0
 }
 
-const SUDOKU_CELL = 36
+const SUDOKU_CELL = 35 // 棋盘总宽345，390屏内容宽354留余量（36时顶格354）
 const SUDOKU_HINT_LIMIT = 3
 
 export function SudokuGame({ lang, pal, feedback, onBack }: Props) {
@@ -534,7 +534,7 @@ export function SlidingGame({ lang, pal, feedback, onBack }: Props) {
   const accent = TOOL_COLORS.sliding[0]
   const best = bestMap[String(size)]
   const gap = 6
-  const cell = size === 3 ? 108 : 80
+  const cell = size === 3 ? 104 : 76 // 总宽340/338，390屏不顶格
 
   function newGame(nextSize: number) {
     setSize(nextSize)
@@ -812,7 +812,7 @@ export function gomokuBestMove(board: number[], ai: number = 2, human: number = 
   return bestIdx
 }
 
-const GOMOKU_CELL = 26
+const GOMOKU_CELL = 25 // 棋盘总宽341，390屏内容宽354留余量（26时顶格354）
 
 export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
   const L = makeL(lang)
@@ -948,7 +948,7 @@ export function GomokuGame({ lang, pal, feedback, onBack }: Props) {
       >
         {v !== 0 ? (
           <VStack
-            frame={{ width: 21, height: 21 }}
+            frame={{ width: 20, height: 20 }}
             background={{
               style: isWin ? pal.accent : v === 1 ? "#17141F" : "#FFFFFF",
               shape: "circle",

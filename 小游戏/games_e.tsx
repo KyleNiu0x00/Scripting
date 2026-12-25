@@ -898,21 +898,23 @@ export function Match3Game({ lang, pal, feedback, onBack }: Props) {
             {L(`连锁 ×${chain}！`, `連鎖 ×${chain}！`, `Chain ×${chain}!`)}
           </Text>
         ) : msg === "nomatch" ? (
-          <Text font={14} foregroundStyle={pal.sub} lineLimit={1} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
+          <Text font={14} foregroundStyle={pal.sub} lineLimit={1} minScaleFactor={0.75} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
             {L("这样换不能消除，已换回", "這樣換不能消除，已換回", "No match there — swapped back")}
           </Text>
         ) : msg === "shuffle" ? (
-          <Text font={14} foregroundStyle={pal.sub} lineLimit={1} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
+          <Text font={14} foregroundStyle={pal.sub} lineLimit={1} minScaleFactor={0.75} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
             {L("没步可走了，棋盘已自动洗牌", "沒步可走了，棋盤已自動洗牌", "No moves left — board shuffled")}
           </Text>
         ) : (
-          <Text font={14} foregroundStyle={pal.faint} lineLimit={1} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
+          <Text font={14} foregroundStyle={pal.faint} lineLimit={1} minScaleFactor={0.75} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
             {L("点一颗宝石，再点相邻的交换", "點一顆寶石，再點相鄰的交換", "Tap a gem, then tap a neighbour to swap")}
           </Text>
         )}
 
-        <GeometryReader frame={{ maxWidth: "infinity", height: 336 }}>
-          {(proxy: any) => {
+        {/* GeometryReader 不支持 frame（官方文档）：外层 VStack 定高包裹，否则高度塌 0 重叠 */}
+        <VStack frame={{ maxWidth: "infinity", height: 336 }}>
+          <GeometryReader>
+            {(proxy: any) => {
             const gap = 3
             const cell = Math.min(39, Math.floor((proxy.size.width - gap * (MATCH3_SIZE - 1)) / MATCH3_SIZE))
             const boardPx = cell * MATCH3_SIZE + gap * (MATCH3_SIZE - 1)
@@ -970,9 +972,10 @@ export function Match3Game({ lang, pal, feedback, onBack }: Props) {
                   </VStack>
                 </ZStack>
               </VStack>
-            )
-          }}
-        </GeometryReader>
+              )
+            }}
+          </GeometryReader>
+        </VStack>
 
         {over ? (
           <ResultBanner
@@ -1195,18 +1198,20 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
             {L("完美对齐！宽度 +4", "完美對齊！寬度 +4", "Perfect! Width +4")}
           </Text>
         ) : (
-          <Text font={14} foregroundStyle={pal.faint} lineLimit={1} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
+          <Text font={14} foregroundStyle={pal.faint} lineLimit={1} minScaleFactor={0.75} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
             {status === "ready"
               ? L("方块会左右移动，点画面让它落下", "方塊會左右移動，點畫面讓它落下", "The block slides side to side — tap to drop it")
               : L(`完美对齐 ${perfects} 次`, `完美對齊 ${perfects} 次`, `Perfect drops: ${perfects}`)}
           </Text>
         )}
 
-        <GeometryReader frame={{ maxWidth: "infinity", height: STACK_CANVAS_H }}>
-          {(proxy: any) => {
-            const w = Math.floor(proxy.size.width)
-            widthRef.current = w
-            return (
+        {/* GeometryReader 不支持 frame（官方文档）：外层 VStack 定高包裹，否则高度塌 0 重叠 */}
+        <VStack frame={{ maxWidth: "infinity", height: STACK_CANVAS_H }}>
+          <GeometryReader>
+            {(proxy: any) => {
+              const w = Math.floor(proxy.size.width)
+              widthRef.current = w
+              return (
               <VStack
                 frame={{ maxWidth: "infinity", height: STACK_CANVAS_H }}
                 overlay={<HitLayer radius={18} action={drop} />}
@@ -1220,8 +1225,13 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
                     ctx.fillStyle = pal.dark ? "rgba(255,255,255,0.05)" : "rgba(23,20,31,0.05)"
                     ctx.fill()
                     const bottomY = STACK_CANVAS_H - 26
+                    // ready 态基座按实际画布宽居中显示（初始 state 的 x 是按 318 估的，宽屏会偏左）
+                    const displayLayers =
+                      status === "ready"
+                        ? [{ x: Math.max(0, (w - STACK_BASE_WIDTH) / 2), width: STACK_BASE_WIDTH }]
+                        : layers
                     // 相机：只画最近的层，塔顶始终可见
-                    const offset = Math.max(0, layers.length - 11)
+                    const offset = Math.max(0, displayLayers.length - 11)
                     const layerY = (index: number) => bottomY - (index - offset + 1) * STACK_LAYER_H
                     // 地面线
                     ctx.beginPath()
@@ -1231,8 +1241,8 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
                     ctx.lineWidth = 2
                     ctx.stroke()
                     // 已叠的层（第 0 层是基座）
-                    for (let i = offset; i < layers.length; i++) {
-                      const layer = layers[i]
+                    for (let i = offset; i < displayLayers.length; i++) {
+                      const layer = displayLayers[i]
                       const y = layerY(i)
                       rr(ctx, layer.x, y + 1, layer.width, STACK_LAYER_H - 2, 5)
                       ctx.fillStyle = i === 0 ? (pal.dark ? "#4A4A55" : "#8A8A93") : STACK_COLORS[(i - 1) % STACK_COLORS.length]
@@ -1243,16 +1253,16 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
                     }
                     // 移动块 + 对齐辅助虚线
                     if (status !== "over") {
-                      const top = layers[layers.length - 1]
-                      const my = layerY(layers.length)
+                      const top = displayLayers[displayLayers.length - 1]
+                      const my = layerY(displayLayers.length)
                       ctx.strokeStyle = pal.dark ? "rgba(255,255,255,0.30)" : "rgba(23,20,31,0.25)"
                       ctx.lineWidth = 1.5
                       // 手画虚线（setLineDash 未在小决定真机验证过，不用）
                       for (const gx of [top.x, top.x + top.width]) {
-                        for (let dy = my + STACK_LAYER_H; dy < layerY(layers.length - 1); dy += 9) {
+                        for (let dy = my + STACK_LAYER_H; dy < layerY(displayLayers.length - 1); dy += 9) {
                           ctx.beginPath()
                           ctx.moveTo(gx, dy)
-                          ctx.lineTo(gx, Math.min(dy + 4, layerY(layers.length - 1)))
+                          ctx.lineTo(gx, Math.min(dy + 4, layerY(displayLayers.length - 1)))
                           ctx.stroke()
                         }
                       }
@@ -1266,9 +1276,10 @@ export function StackGame({ lang, pal, feedback, onBack }: Props) {
                   }}
                 />
               </VStack>
-            )
-          }}
-        </GeometryReader>
+              )
+            }}
+          </GeometryReader>
+        </VStack>
 
         {status === "over" ? (
           <ResultBanner

@@ -459,12 +459,14 @@ export type SnowState = {
   enemies: SnowEnemy[]
   shots: SnowShot[]
 }
-export type SnowInput = { move: number; jump: boolean; shoot: boolean }
+/** move=按住连续移动方向；step=点按走一步方向（可选，向后兼容旧调用） */
+export type SnowInput = { move: number; jump: boolean; shoot: boolean; step?: number }
 export type SnowEvent = "shoot" | "freeze" | "frozen" | "push" | "kill" | "hurt" | "clear" | "over"
 
 const SNOW_GRAVITY = 0.9
 const SNOW_JUMP_V = -13.5
-const SNOW_PLAYER_SPEED = 4.5
+export const SNOW_PLAYER_SPEED = 3.0 // pt/帧（50ms 帧 ≈ 60pt/s，Kyle 真机反馈放慢）
+export const SNOW_STEP_DIST = 12 // 点按一下走一步的距离 pt
 const SNOW_SHOT_SPEED = 7
 const SNOW_ROLL_SPEED = 6.5
 
@@ -593,8 +595,14 @@ export function stepSnowGame(s: SnowState, input: SnowInput): SnowEvent[] {
   if (pl.cooldown > 0) pl.cooldown--
 
   // ---- 玩家移动 / 跳跃 / 重力 ----
-  if (input.move !== 0) pl.face = input.move
-  pl.x += input.move * SNOW_PLAYER_SPEED
+  // 点按一步优先于连续移动：同帧两者都有时只走一步，避免叠加窜出
+  if (input.step) {
+    pl.face = Math.sign(input.step)
+    pl.x += Math.sign(input.step) * SNOW_STEP_DIST
+  } else if (input.move !== 0) {
+    pl.face = input.move
+    pl.x += input.move * SNOW_PLAYER_SPEED
+  }
   pl.x = Math.max(0, Math.min(SNOW_W - SNOW_PLAYER_W, pl.x))
   if (input.jump && pl.grounded) {
     pl.vy = SNOW_JUMP_V
@@ -930,14 +938,15 @@ function drawSnowStage(ctx: Ctx, s: SnowState, pal: Props["pal"]) {
 
 // ============================================================
 // 雪上兄弟：界面
-// 操作方式：无长按处理（小决定里没有），方向键为「点一下持续移动、再点一次停下、
-// 点反方向切换」；跳/射为点按触发。方向键高亮显示当前移动方向。
+// 操作方式（Kyle 真机反馈）：左右点按走一步（12pt），按住不动（≥0.2s）连续走、
+// 松手停——onLongPressGesture 的 onPressingChanged 在按下时先走一步，perform 开启
+// 连续移动，松开回调停下。跳/射保持点按。方向键高亮显示当前按下方向。
 // ============================================================
 
 export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
   const L = makeL(lang)
   const stateRef = useRef<SnowState>(makeSnowState(1))
-  const inputRef = useRef<{ move: number; jump: boolean; shoot: boolean }>({ move: 0, jump: false, shoot: false })
+  const inputRef = useRef<{ move: number; jump: boolean; shoot: boolean; step: number }>({ move: 0, jump: false, shoot: false, step: 0 })
   const feedbackRef = useRef(feedback)
   feedbackRef.current = feedback
   const [running, setRunning] = useState(false)
@@ -955,9 +964,11 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
         move: inputRef.current.move,
         jump: inputRef.current.jump,
         shoot: inputRef.current.shoot,
+        step: inputRef.current.step,
       })
       inputRef.current.jump = false
       inputRef.current.shoot = false
+      inputRef.current.step = 0
       if (events.length > 0) {
         const priority: SnowEvent[] = ["over", "clear", "hurt", "kill", "frozen", "push", "freeze", "shoot"]
         const top = priority.find((p) => events.includes(p))
@@ -982,15 +993,24 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
   const s = stateRef.current
 
   function resetInput() {
-    inputRef.current = { move: 0, jump: false, shoot: false }
+    inputRef.current = { move: 0, jump: false, shoot: false, step: 0 }
     setMoveDir(0)
   }
 
-  function toggleMove(dir: number) {
-    const next = moveDir === dir ? 0 : dir
-    inputRef.current.move = next
-    setMoveDir(next)
-    feedback("tap")
+  // 方向键按下：先走一步；按住满 0.2s 由 perform 开启连续移动；松手停
+  function pressDir(dir: number, pressing: boolean) {
+    if (pressing) {
+      inputRef.current.step = dir
+      setMoveDir(dir)
+    } else {
+      if (inputRef.current.move === dir) inputRef.current.move = 0
+      // step 不清：快速点按时松手可能早于下一帧，这一步仍要走完
+      setMoveDir((d) => (d === dir ? 0 : d))
+    }
+  }
+  function holdDir(dir: number) {
+    inputRef.current.move = dir
+    setMoveDir(dir)
   }
 
   const stat = (label: string, value: string, color?: string) => (
@@ -1011,7 +1031,26 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
     </VStack>
   )
 
-  const controlBtn = (symbol: string, label: string, active: boolean, action: () => void) => (
+  // 方向键专用覆盖层：整面透明填充接长按手势（HitLayer 只有 onTapGesture，接不住按住）
+  const pressLayer = (dir: number) => (
+    <VStack
+      frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+      background={{ style: "rgba(0,0,0,0.001)", shape: { type: "rect", cornerRadius: 18 } }}
+      onLongPressGesture={{
+        minDuration: 200, // 官方文档：毫秒
+        perform: () => holdDir(dir),
+        onPressingChanged: (pressing: boolean) => pressDir(dir, pressing),
+      }}
+    />
+  )
+
+  const controlBtn = (
+    symbol: string,
+    label: string,
+    active: boolean,
+    action: () => void,
+    dir?: number
+  ) => (
     <VStack
       spacing={1}
       frame={{ width: 78, height: 64 }}
@@ -1019,7 +1058,7 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
         style: active ? pal.accent : pal.chip,
         shape: { type: "rect", cornerRadius: 18 },
       }}
-      overlay={<HitLayer action={action} radius={18} />}
+      overlay={dir ? pressLayer(dir) : <HitLayer action={action} radius={18} />}
     >
       <Text
         font={24}
@@ -1085,8 +1124,8 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
       ) : null}
 
       <HStack spacing={10} frame={{ maxWidth: "infinity" }}>
-        {controlBtn("◀", L("左移", "左移", "Left"), moveDir === -1, () => toggleMove(-1))}
-        {controlBtn("▶", L("右移", "右移", "Right"), moveDir === 1, () => toggleMove(1))}
+        {controlBtn("◀", L("左移", "左移", "Left"), moveDir === -1, () => {}, -1)}
+        {controlBtn("▶", L("右移", "右移", "Right"), moveDir === 1, () => {}, 1)}
         <Spacer />
         {controlBtn("↑", L("跳跃", "跳躍", "Jump"), false, () => {
           inputRef.current.jump = true
@@ -1125,6 +1164,9 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
           } else {
             inputRef.current.jump = false
             inputRef.current.shoot = false
+            inputRef.current.step = 0
+            inputRef.current.move = 0
+            setMoveDir(0)
             setRunning((r) => !r)
             feedback(running ? "tap" : "pop")
           }
@@ -1150,9 +1192,9 @@ export function SnowBroGame({ lang, pal, feedback, onBack }: Props) {
       <Hint
         pal={pal}
         text={L(
-          "点 ◀ ▶ 持续移动，再点一次停下；↑ 跳跃，◎ 射雪球。敌人冻满 3 发后撞上去，雪球滚动撞飞其他敌人得分，全部清除过关。",
-          "點 ◀ ▶ 持續移動，再點一次停下；↑ 跳躍，◎ 射雪球。敵人凍滿 3 發後撞上去，雪球滾動撞飛其他敵人得分，全部清除過關。",
-          "Tap ◀ ▶ to keep moving, tap again to stop. ↑ jumps, ◎ shoots snow. Freeze an enemy 3 times, then bump it to roll the snowball through the rest."
+          "点 ◀ ▶ 走一步，按住不动连续走、松手停；↑ 跳跃，◎ 射雪球。敌人冻满 3 发后撞上去，雪球滚动撞飞其他敌人得分，全部清除过关。",
+          "點 ◀ ▶ 走一步，按住不動連續走、鬆手停；↑ 跳躍，◎ 射雪球。敵人凍滿 3 發後撞上去，雪球滾動撞飛其他敵人得分，全部清除過關。",
+          "Tap ◀ ▶ to step, hold to keep walking, release to stop. ↑ jumps, ◎ shoots snow. Freeze an enemy 3 times, then bump it to roll the snowball through the rest."
         )}
       />
     </Screen>

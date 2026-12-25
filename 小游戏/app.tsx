@@ -375,7 +375,7 @@ function Settings({
         <VStack spacing={2} frame={{ maxWidth: "infinity" }} padding={{ horizontal: 16, bottom: 10 }}>
           <BrandMark dark={pal.dark} subColor={pal.sub} />
           <Text font={12} foregroundStyle={pal.faint} multilineTextAlignment="center" frame={{ maxWidth: "infinity" }}>
-            {L("小游戏 1.0.0 · 18 个游戏，随时玩一下", "小遊戲 1.0.0 · 18 個遊戲，隨時玩一下", "Little Games 1.0.0 · 18 games in one")}
+            {L("小游戏 1.0.1 · 18 个游戏，随时玩一下", "小遊戲 1.0.1 · 18 個遊戲，隨時玩一下", "Little Games 1.0.1 · 18 games in one")}
           </Text>
         </VStack>
       </VStack>

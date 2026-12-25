@@ -2,7 +2,7 @@
 
 随时玩一下。18 个经典小游戏装进一个 Liquid Glass 玻璃界面，图标全部代码原创重绘，音效运行时合成，无外部素材、不联网。
 
-![版本](https://img.shields.io/badge/version-1.0.0-orange) ![平台](https://img.shields.io/badge/platform-Scripting-blue)
+![版本](https://img.shields.io/badge/version-1.0.1-orange) ![平台](https://img.shields.io/badge/platform-Scripting-blue)
 
 ## 预览图
 
@@ -36,7 +36,7 @@
 ## 说明
 
 - 数据只存本机（偏好与各游戏最高分/纪录），打开时申请文件权限用于保存纪录；无账号、无 Key、不联网。
-- 雪上兄弟为原创美术实现，只借用雪球冻敌人的玩法机制；方向键点按切换持续移动，再点一次停下。
+- 雪上兄弟为原创美术实现，只借用雪球冻敌人的玩法机制；方向键点按走一步，按住不动连续走、松手停。
 
 ## 开源许可
 

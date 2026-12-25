@@ -35,10 +35,10 @@ function StatBox({ pal, label, value }: { pal: Palette; label: string; value: st
       frame={{ width: 99 }}
       background={{ style: pal.chip, shape: { type: "rect", cornerRadius: 16 } }}
     >
-      <Text font={12} foregroundStyle={pal.sub} lineLimit={1}>
+      <Text font={12} foregroundStyle={pal.sub} lineLimit={1} minScaleFactor={0.8}>
         {label}
       </Text>
-      <Text font={20} fontWeight="bold" foregroundStyle={pal.text} lineLimit={1}>
+      <Text font={20} fontWeight="bold" foregroundStyle={pal.text} lineLimit={1} minScaleFactor={0.8}>
         {value}
       </Text>
     </VStack>
@@ -183,7 +183,7 @@ export function WhackGame({ lang, pal, feedback, onBack }: Props) {
   const now = Date.now()
   const timeLeft = s.phase === "playing" ? Math.max(0, Math.ceil((s.endAt - now) / 1000)) : WHACK_SECONDS
   const progress = s.phase === "playing" ? Math.max(0, Math.min(1, (s.endAt - now) / (WHACK_SECONDS * 1000))) : 1
-  const cell = 100
+  const cell = 98
 
   const drawHole = (mole: Mole, index: number) => (ctx: any, size: any) => {
     const w = size?.width ?? cell
@@ -330,7 +330,7 @@ export function WhackGame({ lang, pal, feedback, onBack }: Props) {
         <StatBox pal={pal} label={L("最高分", "最高分", "Best")} value={String(Math.max(best, s.score))} />
       </StatRow>
 
-      <GlassCard pal={pal}>
+      <GlassCard pal={pal} padding={12}>
         <VStack spacing={12} frame={{ maxWidth: "infinity" }}>
           <HStack frame={{ maxWidth: "infinity" }}>
             <Text font={15} fontWeight="semibold" foregroundStyle={pal.sub} lineLimit={1}>
@@ -348,11 +348,11 @@ export function WhackGame({ lang, pal, feedback, onBack }: Props) {
           </HStack>
           <VStack
             alignment="leading"
-            frame={{ width: 316, height: 8 }}
+            frame={{ width: 310, height: 8 }}
             background={{ style: pal.chip, shape: { type: "rect", cornerRadius: 4 } }}
           >
             <VStack
-              frame={{ width: Math.max(8, 316 * progress), height: 8 }}
+              frame={{ width: Math.max(8, 310 * progress), height: 8 }}
               background={{
                 style: timeLeft <= 5 && s.phase === "playing" ? "#FF5C5C" : pal.accent,
                 shape: { type: "rect", cornerRadius: 4 },
@@ -519,7 +519,7 @@ export function SchulteGame({ lang, pal, feedback, onBack }: Props) {
     }
   }
 
-  const cell = size === 3 ? 100 : size === 5 ? 58 : 48
+  const cell = size === 3 ? 98 : size === 5 ? 57 : 47
   const gap = size === 3 ? 8 : size === 5 ? 6 : 5
   const font = size === 3 ? 34 : size === 5 ? 22 : 19
   const rows = Array.from({ length: size }, (_, r) => board.slice(r * size, r * size + size))
@@ -553,7 +553,7 @@ export function SchulteGame({ lang, pal, feedback, onBack }: Props) {
         <StatBox pal={pal} label={L("最佳", "最佳", "Best")} value={best ? formatSeconds(best) : "—"} />
       </StatRow>
 
-      <GlassCard pal={pal}>
+      <GlassCard pal={pal} padding={12}>
         <VStack spacing={gap} frame={{ maxWidth: "infinity" }}>
           {rows.map((row, r) => (
             <HStack key={r} spacing={gap}>
@@ -766,7 +766,7 @@ export function ColorMemGame({ lang, pal, feedback, onBack }: Props) {
         <StatBox pal={pal} label={L("最高关卡", "最高關卡", "Best level")} value={best ? String(best) : "—"} />
       </StatRow>
 
-      <GlassCard pal={pal}>
+      <GlassCard pal={pal} padding={12}>
         <VStack spacing={12} frame={{ maxWidth: "infinity" }}>
           {[0, 1].map((r) => (
             <HStack key={r} spacing={12}>
@@ -778,17 +778,17 @@ export function ColorMemGame({ lang, pal, feedback, onBack }: Props) {
                   <VStack
                     key={c}
                     spacing={0}
-                    frame={{ width: 150, height: 150 }}
+                    frame={{ width: 146, height: 146 }}
                     background={{
                       style: isLit ? pad.lit : pad.dim,
                       shape: { type: "rect", cornerRadius: 30 },
                     }}
                     overlay={<HitLayer action={() => tapPad(i)} radius={30} />}
                   >
-                    <ZStack frame={{ width: 150, height: 150 }}>
+                    <ZStack frame={{ width: 146, height: 146 }}>
                       {isLit ? (
                         <VStack
-                          frame={{ width: 150, height: 150 }}
+                          frame={{ width: 146, height: 146 }}
                           background={{
                             style: "rgba(255,255,255,0.28)",
                             shape: { type: "rect", cornerRadius: 30 },
@@ -814,6 +814,7 @@ export function ColorMemGame({ lang, pal, feedback, onBack }: Props) {
             fontWeight="semibold"
             foregroundStyle={phase === "over" ? "#FF5C5C" : pal.text}
             lineLimit={1}
+            minScaleFactor={0.75}
             multilineTextAlignment="center"
             frame={{ maxWidth: "infinity" }}
           >
@@ -999,7 +1000,7 @@ export function TicTacToeGame({ lang, pal, feedback, onBack }: Props) {
           ? L(`轮到 ${turn} 落子`, `輪到 ${turn} 落子`, `${turn} to move`)
           : L("轮到你了", "輪到你了", "Your turn")
 
-  const cell = 100
+  const cell = 98
 
   return (
     <Screen pal={pal} title={L("井字棋", "井字棋", "Tic-Tac-Toe")} onBack={onBack}>
@@ -1063,7 +1064,7 @@ export function TicTacToeGame({ lang, pal, feedback, onBack }: Props) {
         </StatRow>
       ) : null}
 
-      <GlassCard pal={pal}>
+      <GlassCard pal={pal} padding={12}>
         <VStack spacing={12} frame={{ maxWidth: "infinity" }}>
           {[0, 1, 2].map((r) => (
             <HStack key={r} spacing={8}>
@@ -1107,6 +1108,7 @@ export function TicTacToeGame({ lang, pal, feedback, onBack }: Props) {
             fontWeight="semibold"
             foregroundStyle={win ? pal.accent : pal.text}
             lineLimit={1}
+            minScaleFactor={0.75}
             multilineTextAlignment="center"
             frame={{ maxWidth: "infinity" }}
           >
