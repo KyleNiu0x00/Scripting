@@ -28,6 +28,16 @@
         "game",
         "tools"
       ]
+    },
+    {
+      "slug": "little-games",
+      "path": "小游戏",
+      "tags": [
+        "game",
+        "arcade",
+        "puzzle",
+        "board"
+      ]
     }
   ]
 }
