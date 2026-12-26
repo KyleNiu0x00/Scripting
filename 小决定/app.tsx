@@ -275,8 +275,8 @@ function Settings({
     prefs.appearance === "system"
       ? L("跟随系统", "跟隨系統", "System")
       : prefs.appearance === "light"
-        ? L("白天", "白天", "Light")
-        : L("黑夜", "黑夜", "Dark")
+        ? L("浅色", "淺色", "Light")
+        : L("深色", "深色", "Dark")
 
   const row = (icon: string, title: string, value: string, key: "lang" | "appearance" | "sound") => (
       <HStack
@@ -401,10 +401,10 @@ function Settings({
                   {option(L("跟随系统", "跟隨系統", "System"), prefs.appearance === "system", () =>
                     onChange({ ...prefs, appearance: "system" as Appearance }),
                   )}
-                  {option(L("白天", "白天", "Light"), prefs.appearance === "light", () =>
+                  {option(L("浅色", "淺色", "Light"), prefs.appearance === "light", () =>
                     onChange({ ...prefs, appearance: "light" as Appearance }),
                   )}
-                  {option(L("黑夜", "黑夜", "Dark"), prefs.appearance === "dark", () =>
+                  {option(L("深色", "深色", "Dark"), prefs.appearance === "dark", () =>
                     onChange({ ...prefs, appearance: "dark" as Appearance }),
                   )}
                 </VStack>
@@ -468,7 +468,7 @@ function Settings({
         <VStack spacing={2} frame={{ maxWidth: "infinity" }} padding={{ horizontal: 16, bottom: 10 }}>
           <BrandMark dark={pal.dark} subColor={pal.sub} />
           <Text font={12} foregroundStyle={pal.faint} multilineTextAlignment="center" frame={{ maxWidth: "infinity" }}>
-            {L("小决定 1.5.0 · 18 种玩法，纠结时选一下", "小決定 1.5.0 · 18 種玩法，糾結時選一下", "Little Decision 1.5.0 · 18 ways to decide")}
+            {L("小决定 1.5.1 · 18 种玩法，纠结时选一下", "小決定 1.5.1 · 18 種玩法，糾結時選一下", "Little Decision 1.5.1 · 18 ways to decide")}
           </Text>
         </VStack>
       </VStack>

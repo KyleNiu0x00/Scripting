@@ -1,7 +1,7 @@
 /**
  * theme.ts — 小决定：偏好、三语、配色与合成音效
  * 语言只有三项：简体中文 / 繁體中文 / English（Kyle 指定，无「跟随系统」）
- * 外观三项：跟随系统 / 白天 / 黑夜
+ * 外观三项：跟随系统 / 浅色 / 深色
  */
 
 import { Path, useState } from "scripting"

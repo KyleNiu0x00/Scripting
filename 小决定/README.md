@@ -2,7 +2,7 @@
 
 纠结时选一下。18 种小决定玩法装进一个 Liquid Glass 玻璃界面，图标全部代码原创重绘，音效运行时合成，无外部素材、不联网。
 
-![版本](https://img.shields.io/badge/version-1.5.0-orange) ![平台](https://img.shields.io/badge/platform-Scripting-blue)
+![版本](https://img.shields.io/badge/version-1.5.1-orange) ![平台](https://img.shields.io/badge/platform-Scripting-blue)
 
 ## 预览图
 
@@ -31,7 +31,7 @@
 | 设置 | 选项 |
 | --- | --- |
 | 语言 | 简体中文 / 繁體中文 / English |
-| 外观 | 跟随系统 / 白天 / 黑夜 |
+| 外观 | 跟随系统 / 浅色 / 深色 |
 | 音效 | 开 / 关 |
 | 音效风格 | 清脆铃 / 木琴跳 / 水滴声 / 泡泡音 / 星光闪（选中试听） |
 
