@@ -2,7 +2,7 @@
 
 纠结时选一下。18 种小决定玩法装进一个 Liquid Glass 玻璃界面，图标全部代码原创重绘，音效运行时合成，无外部素材、不联网。
 
-![版本](https://img.shields.io/badge/version-1.4.2-orange) ![平台](https://img.shields.io/badge/platform-Scripting-blue)
+![版本](https://img.shields.io/badge/version-1.5.0-orange) ![平台](https://img.shields.io/badge/platform-Scripting-blue)
 
 ## 预览图
 
@@ -13,6 +13,8 @@
 [点击安装](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Flittle-decision.scripting%22%5D)
 
 ## 特色
+
+- 首页卡片长按可排序/置顶，顺序自动保存
 
 - 首页第一行固定转盘 / 摇骰子 / 抛硬币，其余 15 种玩法顺序打乱
 - 全部图标 Canvas 代码原创重绘，Liquid Glass 玻璃卡片
