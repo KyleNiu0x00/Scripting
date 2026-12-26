@@ -1,5 +1,5 @@
 /**
- * icons.tsx — 18 个游戏图标全部用 Canvas 代码原创重绘
+ * icons.tsx — 19 个游戏图标全部用 Canvas 代码原创重绘
  * 统一语言：彩色玻璃球底（渐变 + 高光 + 细描边）+ 白色几何图形，
  * 不使用任何原作素材，也不使用 SF Symbols 冒充。
  * 结构与 Canvas API 沿用小决定 icons.tsx（已真机验证的写法）。
@@ -404,6 +404,30 @@ function glyph(ctx: Ctx, id: string) {
       ctx.stroke()
       circle(ctx, 39, 49, 5, "rgba(190,235,255,0.9)")
       star(ctx, 58, 44, 6, "#BDEBFF")
+      break
+    }
+    case "dig": {
+      // 钻头车意象：旋转钻头 + 金币 + 土层（原创几何）
+      // 土层
+      rrect(ctx, 18, 68, 64, 7, 3.5, W45)
+      rrect(ctx, 26, 80, 48, 7, 3.5, W45)
+      // 钻头（朝下锥体 + 螺纹）
+      ctx.beginPath()
+      ctx.moveTo(34, 30)
+      ctx.lineTo(66, 30)
+      ctx.lineTo(50, 66)
+      ctx.closePath()
+      ctx.fillStyle = W
+      ctx.fill()
+      line(ctx, 39, 40, 61, 40, "rgba(184,92,30,0.75)", 4)
+      line(ctx, 43, 50, 57, 50, "rgba(184,92,30,0.75)", 4)
+      // 车身
+      rrect(ctx, 30, 18, 40, 13, 6, W)
+      circle(ctx, 50, 24.5, 4.5, "#B85C1E")
+      // 金币
+      circle(ctx, 76, 34, 10, "#FFD93D", "#D9930D", 3)
+      text(ctx, "¥", 76, 35, 12, "#9A6200")
+      star(ctx, 24, 30, 6, "#FFE9A8")
       break
     }
     default:

@@ -10,8 +10,8 @@
 | --- | --- | --- | --- |
 | [天气日程小组件数据版](天气日程小组件数据版) | 1.4.0 | 四数据源可选（彩云/中国天气/和风/Open-Meteo），白天纯白、夜间深蓝，跟随系统 | [点击安装](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Fweather-calendar-data.scripting%22%5D) |
 | [排班日历](排班日历) | 1.4.3 | 农历排班：选班自动跳下一天、月份抽屉健力宝字标、全套小组件+统计 | [点击安装](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Fshift-calendar.scripting%22%5D) |
-| [小决定](小决定) | 1.5.0 | 18 种小决定玩法：转盘/骰子/硬币/抽签/转瓶/谁是卧底等，Liquid Glass 玻璃界面，三语，5 种合成音效，自定义选项自动保存 | [点击安装](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Flittle-decision.scripting%22%5D) |
-| [小游戏](小游戏) | 1.1.0 | 18 个经典小游戏：扫雷/2048/贪吃蛇/数独/五子棋/俄罗斯方块/消消乐/叠罗汉/接水管/雪上兄弟等，Liquid Glass 玻璃界面，三语，5 种合成音效，最高分自动保存 | [点击安装](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Flittle-games.scripting%22%5D) |
+| [小决定](小决定) | 1.4.2 | 18 种小决定玩法：转盘/骰子/硬币/抽签/转瓶/谁是卧底等，Liquid Glass 玻璃界面，三语，5 种合成音效，自定义选项自动保存 | [点击安装](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Flittle-decision.scripting%22%5D) |
+| [小游戏](小游戏) | 1.3.0 | 19 个经典小游戏：扫雷/2048/贪吃蛇/数独/五子棋/俄罗斯方块/消消乐/叠罗汉/接水管/雪上兄弟等，Liquid Glass 玻璃界面，三语，5 种合成音效，最高分自动保存 | [点击安装](https://scripting.fun/import_scripts?urls=%5B%22https%3A%2F%2Fgithub.com%2FKyleNiu0x00%2FScripting%2Freleases%2Flatest%2Fdownload%2Flittle-games.scripting%22%5D) |
 
 ## 说明
 

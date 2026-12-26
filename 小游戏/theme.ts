@@ -138,6 +138,7 @@ export const TOOL_COLORS: Record<string, [string, string]> = {
   stack: ["#00B8A9", "#6FE3D4"],
   pipes: ["#1B9BD8", "#7FD8FF"],
   snowbro: ["#4FB6E8", "#A8E2FF"],
+  dig: ["#B85C1E", "#F2A65A"],
 }
 
 /**

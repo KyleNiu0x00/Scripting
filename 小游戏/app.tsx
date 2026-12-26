@@ -1,11 +1,12 @@
 /**
- * app.tsx — 小游戏首页 + 设置页 + 游戏路由（18 个游戏，Kyle 2026-12-25 全做）
+ * app.tsx — 小游戏首页 + 设置页 + 游戏路由（19 个游戏：18 个 Kyle 2026-12-25 全做 + 挖宝藏 2026-12-26 整合）
  * 卡片与顶栏用 Liquid Glass 玻璃效果，图标为 icons.tsx 原创重绘。
  */
 
-import { GeometryReader, HStack, Image, Navigation, ScrollView, Spacer, Text, VStack, ZStack, useColorScheme, useMemo, useState } from "scripting"
-import { Appearance, Lang, Prefs, SOUND_PACKS, SoundPack, loadPrefs, makeFeedback, makeL, palette, savePrefs } from "./theme"
-import { Backdrop, GlassCard, HitLayer, TopBar } from "./ui"
+import { GeometryReader, HStack, Image, Navigation, ScrollView, Spacer, Text, VStack, ZStack, useColorScheme, useMemo, useRef, useState } from "scripting"
+import { Appearance, Lang, Prefs, SOUND_PACKS, SoundPack, loadPrefs, makeFeedback, makeL, palette, savePrefs, useSavedState } from "./theme"
+import { Backdrop, Chip, GlassCard, HitLayer, TopBar } from "./ui"
+import { moveStep, moveTo, normalizeOrder, normalizePinned, togglePin } from "./order"
 import { BrandMark } from "./brand"
 import { GameIcon } from "./icons"
 import { G2048Game, MinesGame, SnakeGame } from "./games_a"
@@ -14,6 +15,7 @@ import { ColorMemGame, SchulteGame, TicTacToeGame, WhackGame } from "./games_c"
 import { GuessNumGame, MemoryGame, ReversiGame } from "./games_d"
 import { Match3Game, StackGame, TetrisGame } from "./games_e"
 import { PipesGame, SnowBroGame } from "./games_f"
+import { DigGame } from "./games_g"
 
 type ToolDef = { id: string; zh: string; tw: string; en: string }
 
@@ -36,6 +38,7 @@ const GAMES: ToolDef[] = [
   { id: "stack", zh: "叠罗汉", tw: "疊羅漢", en: "Stack Tower" },
   { id: "pipes", zh: "接水管", tw: "接水管", en: "Pipe Connect" },
   { id: "snowbro", zh: "雪上兄弟", tw: "雪上兄弟", en: "Snow Bros" },
+  { id: "dig", zh: "挖宝藏", tw: "挖寶藏", en: "Treasure Dig" },
 ]
 
 export default function App() {
@@ -43,6 +46,43 @@ export default function App() {
   const systemScheme = useColorScheme()
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs())
   const [route, setRoute] = useState<string>("home")
+
+  // 首页长按排序/置顶（Kyle 2026-12-26）：长按任意卡片进排序模式，
+  // 点另一张卡片把选中的移到那里，操作条可置顶/左右移/恢复默认，顺序自动保存
+  const [savedOrder, setSavedOrder] = useSavedState<string[]>("home.order", GAMES.map((t) => t.id))
+  const [savedPinned, setSavedPinned] = useSavedState<string[]>("home.pinned", [])
+  const order = normalizeOrder(savedOrder, GAMES.map((t) => t.id))
+  const pinned = normalizePinned(savedPinned, order)
+  const [editMode, setEditMode] = useState(false)
+  const [selectedId, setSelectedId] = useState<string>("")
+  const suppressTapRef = useRef(0)
+  const orderedTools = order
+    .map((id) => GAMES.find((t) => t.id === id))
+    .filter((t): t is ToolDef => !!t)
+  const selectedTool = GAMES.find((t) => t.id === selectedId)
+
+  function cardTap(id: string) {
+    if (Date.now() - suppressTapRef.current < 700) return
+    if (!editMode) {
+      feedback("tap")
+      setRoute(id)
+      return
+    }
+    feedback("tap")
+    if (selectedId && selectedId !== id) {
+      setSavedOrder(moveTo(order, pinned, selectedId, id))
+    } else {
+      setSelectedId(id)
+    }
+  }
+  function cardLongPress(id: string) {
+    suppressTapRef.current = Date.now()
+    setSelectedId(id)
+    if (!editMode) {
+      setEditMode(true)
+      feedback("pop")
+    }
+  }
 
   const dark = prefs.appearance === "system" ? systemScheme === "dark" : prefs.appearance === "dark"
   const pal = useMemo(() => palette(dark), [dark])
@@ -76,6 +116,7 @@ export default function App() {
     case "stack": body = <StackGame {...toolProps} />; break
     case "pipes": body = <PipesGame {...toolProps} />; break
     case "snowbro": body = <SnowBroGame {...toolProps} />; break
+    case "dig": body = <DigGame {...toolProps} />; break
     case "settings":
       body = (
         <Settings
@@ -93,6 +134,52 @@ export default function App() {
           <Backdrop pal={pal} />
           <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
             <TopBar pal={pal} title={L("玩一下", "玩一下", "Play")} leftIcon="gearshape.fill" onLeft={() => { feedback("tap"); setRoute("settings") }} rightIcon="xmark" onRight={() => dismiss()} />
+            {editMode ? (
+              <VStack spacing={8} padding={{ horizontal: 16, bottom: 12 }} frame={{ maxWidth: "infinity" }}>
+                <Text font={13} foregroundStyle={pal.sub} lineLimit={2} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
+                  {L(
+                    `排序中：已选「${selectedTool ? selectedTool.zh : ""}」，点另一张卡片移到那里`,
+                    `排序中：已選「${selectedTool ? selectedTool.tw : ""}」，點另一張卡片移到那裡`,
+                    `Sorting: "${selectedTool ? selectedTool.en : ""}" selected — tap another card to move it there`,
+                  )}
+                </Text>
+                <HStack spacing={8} frame={{ maxWidth: "infinity" }}>
+                  <Spacer />
+                  <Chip
+                    pal={pal}
+                    title={pinned.includes(selectedId) ? L("取消置顶", "取消置頂", "Unpin") : L("📌 置顶", "📌 置頂", "📌 Pin")}
+                    selected={pinned.includes(selectedId)}
+                    action={() => {
+                      const next = togglePin(order, pinned, selectedId)
+                      setSavedOrder(next.order)
+                      setSavedPinned(next.pinned)
+                      feedback("pop")
+                    }}
+                  />
+                  <Chip pal={pal} title="◀" action={() => { setSavedOrder(moveStep(order, pinned, selectedId, -1)); feedback("tap") }} />
+                  <Chip pal={pal} title="▶" action={() => { setSavedOrder(moveStep(order, pinned, selectedId, 1)); feedback("tap") }} />
+                  <Chip
+                    pal={pal}
+                    title={L("恢复默认", "恢復預設", "Reset")}
+                    action={() => {
+                      setSavedOrder(GAMES.map((t) => t.id))
+                      setSavedPinned([])
+                      feedback("tap")
+                    }}
+                  />
+                  <Chip
+                    pal={pal}
+                    title={L("完成", "完成", "Done")}
+                    selected={true}
+                    action={() => {
+                      setEditMode(false)
+                      feedback("pop")
+                    }}
+                  />
+                  <Spacer />
+                </HStack>
+              </VStack>
+            ) : null}
             <VStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
             <GeometryReader>
               {(proxy) => {
@@ -103,31 +190,33 @@ export default function App() {
                 return (
                   <ScrollView scrollIndicator="never" scrollBounceBehavior="basedOnSize">
                     <VStack spacing={14} padding={{ horizontal: 16, top: 2, bottom: 30 }} frame={{ maxWidth: "infinity" }}>
-                      {chunk(GAMES, 3).map((row, ri) => (
+                      {chunk(orderedTools, 3).map((row, ri) => (
                         <HStack key={ri} spacing={14} alignment="top" frame={{ maxWidth: "infinity" }}>
                           {row.map((tool) => (
                             <VStack
                               key={tool.id}
                               spacing={9}
                               frame={{ width: cardW, height: cardH }}
-                              background={{ style: pal.card, shape: { type: "rect", cornerRadius: 26 } }}
+                              background={{ style: editMode && selectedId === tool.id ? "rgba(240,123,63,0.30)" : pal.card, shape: { type: "rect", cornerRadius: 26 } }}
+                              scaleEffect={editMode && selectedId === tool.id ? 1.05 : 1}
                               glassEffect={{ glass: UIGlass.regular().interactive(), shape: { type: "rect", cornerRadius: 26 } } as any}
                               overlay={
-                                <HitLayer
-                                  radius={26}
-                                  width={cardW}
-                                  height={cardH}
-                                  action={() => {
-                                    feedback("tap")
-                                    setRoute(tool.id)
-                                  }}
-                                />
+                                <VStack
+                                  frame={{ width: cardW, height: cardH }}
+                                  background={{ style: "rgba(0,0,0,0.001)", shape: { type: "rect", cornerRadius: 26 } }}
+                                  onTapGesture={() => cardTap(tool.id)}
+                                  onLongPressGesture={{ minDuration: 450, perform: () => cardLongPress(tool.id) }}
+                                >
+                                  <Text font={1} foregroundStyle="rgba(0,0,0,0)" lineLimit={1} frame={{ width: cardW, height: cardH }}>
+                                    ·
+                                  </Text>
+                                </VStack>
                               }
                             >
                               <VStack spacing={9} frame={{ width: cardW, height: cardH }}>
                                 <GameIcon id={tool.id} size={58} />
                                 <Text font={15} fontWeight="medium" foregroundStyle={pal.text} lineLimit={1} minScaleFactor={0.75}>
-                                  {L(tool.zh, tool.tw, tool.en)}
+                                  {(pinned.includes(tool.id) ? "📌 " : "") + L(tool.zh, tool.tw, tool.en)}
                                 </Text>
                               </VStack>
                             </VStack>
@@ -139,6 +228,11 @@ export default function App() {
                             : null}
                         </HStack>
                       ))}
+                      {!editMode ? (
+                        <Text font={12} foregroundStyle={pal.faint} lineLimit={1} frame={{ maxWidth: "infinity" }} multilineTextAlignment="center">
+                          {L("长按卡片可排序 / 置顶", "長按卡片可排序 / 置頂", "Long-press a card to sort / pin")}
+                        </Text>
+                      ) : null}
                     </VStack>
                   </ScrollView>
                 )
@@ -392,7 +486,7 @@ function Settings({
         <VStack spacing={2} frame={{ maxWidth: "infinity" }} padding={{ horizontal: 16, bottom: 10 }}>
           <BrandMark dark={pal.dark} subColor={pal.sub} />
           <Text font={12} foregroundStyle={pal.faint} multilineTextAlignment="center" frame={{ maxWidth: "infinity" }}>
-            {L("小游戏 1.1.0 · 18 个游戏，随时玩一下", "小遊戲 1.1.0 · 18 個遊戲，隨時玩一下", "Little Games 1.1.0 · 18 games in one")}
+            {L("小游戏 1.3.0 · 19 个游戏，随时玩一下", "小遊戲 1.3.0 · 19 個遊戲，隨時玩一下", "Little Games 1.3.0 · 19 games in one")}
           </Text>
         </VStack>
       </VStack>

@@ -5,12 +5,12 @@
     "name": "KyleNiu"
   },
   "color": "#FF8A3D",
-  "description": "18 classic mini games in one glassy arcade: Minesweeper, 2048, Snake, Sudoku, Sliding Puzzle, Gomoku, Whack-a-Mole, Schulte Grid, Color Memory, Tic-Tac-Toe, Guess Number, Reversi, Memory Match, Tetris, Match 3, Stack Tower, Pipe Connect and Snow Bros. Simplified Chinese, Traditional Chinese and English; system/light/dark appearance; 5 synthesized sound styles. Best scores auto-save.",
+  "description": "19 classic mini games in one glassy arcade: Minesweeper, 2048, Snake, Sudoku, Sliding Puzzle, Gomoku, Whack-a-Mole, Schulte Grid, Color Memory, Tic-Tac-Toe, Guess Number, Reversi, Memory Match, Tetris, Match 3, Stack Tower, Pipe Connect, Snow Bros and Treasure Dig (100-level drill-car digging). Simplified Chinese, Traditional Chinese and English; system/light/dark appearance; 5 synthesized sound styles. Long-press home cards to sort and pin them. Best scores auto-save.",
   "entry": "index.tsx",
   "icon": "gamecontroller.fill",
   "localizedDescriptions": {
-    "zh": "18 个经典小游戏装进一个玻璃街机：扫雷、2048、贪吃蛇、数独、数字华容道、五子棋、打地鼠、舒尔特方格、颜色记忆、井字棋、猜数字、黑白棋、记忆配对、俄罗斯方块、消消乐、叠罗汉、接水管、雪上兄弟。简体/繁體/English，外观跟随系统/白天/黑夜，5 种合成音效风格，最高分自动保存，Liquid Glass 玻璃界面。",
-    "zh-Hant": "18 個經典小遊戲裝進一個玻璃街機：掃雷、2048、貪吃蛇、數獨、數字華容道、五子棋、打地鼠、舒爾特方格、顏色記憶、井字棋、猜數字、黑白棋、記憶配對、俄羅斯方塊、消消樂、疊羅漢、接水管、雪上兄弟。簡體/繁體/English，外觀跟隨系統/白天/黑夜，5 種合成音效風格，最高分自動保存，Liquid Glass 玻璃介面。"
+    "zh": "19 个经典小游戏装进一个玻璃街机：扫雷、2048、贪吃蛇、数独、数字华容道、五子棋、打地鼠、舒尔特方格、颜色记忆、井字棋、猜数字、黑白棋、记忆配对、俄罗斯方块、消消乐、叠罗汉、接水管、雪上兄弟、挖宝藏（100 关钻头车地下寻宝）。简体/繁體/English，外观跟随系统/白天/黑夜，5 种合成音效风格，首页卡片长按可排序/置顶，最高分自动保存，Liquid Glass 玻璃界面。",
+    "zh-Hant": "19 個經典小遊戲裝進一個玻璃街機：掃雷、2048、貪吃蛇、數獨、數字華容道、五子棋、打地鼠、舒爾特方格、顏色記憶、井字棋、猜數字、黑白棋、記憶配對、俄羅斯方塊、消消樂、疊羅漢、接水管、雪上兄弟、挖寶藏（100 關鑽頭車地下尋寶）。簡體/繁體/English，外觀跟隨系統/白天/黑夜，5 種合成音效風格，首頁卡片長按可排序/置頂，最高分自動保存，Liquid Glass 玻璃介面。"
   },
   "localizedNames": {
     "en": "Little Games",
@@ -21,5 +21,5 @@
   "permissions": [
     "fileSystem"
   ],
-  "version": "1.1.0"
+  "version": "1.3.0"
 }
