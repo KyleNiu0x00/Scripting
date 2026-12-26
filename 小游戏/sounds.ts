@@ -74,6 +74,32 @@ function synth(pack: string, kind: string): number[] {
       }
       return out
     }
+    case "whoosh": {
+      // 箭矢破空声：带通滤波噪声，中心频率先升后降（嗖——），加一丝哨音
+      const dur = 0.38
+      const n = Math.floor(SR * dur)
+      const out: number[] = []
+      let seed = 29
+      const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 1073741824 - 1 }
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0, ph = 0
+      for (let i = 0; i < n; i++) {
+        const t = i / SR
+        const u = i / n
+        const fc = (450 + 2800 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.15)), 1.6)) * Math.sqrt(m)
+        const w = (2 * Math.PI * fc) / SR
+        const alpha = Math.sin(w) / (2 * 1.1)
+        const a0 = 1 + alpha
+        const b0 = alpha / a0, b2 = -alpha / a0
+        const a1 = (-2 * Math.cos(w)) / a0, a2 = (1 - alpha) / a0
+        const x = rand()
+        const y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2
+        x2 = x1; x1 = x; y2 = y1; y1 = y
+        const env = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.8)), 1.5)
+        ph += (2 * Math.PI * (1600 + 1900 * Math.sin(Math.PI * u)) * Math.sqrt(m)) / SR
+        out.push((y * 1.7 + Math.sin(ph) * 0.04) * env * 0.6)
+      }
+      return out
+    }
     default: return seq(pack, [[330 * m, 0.13, 0.4, -400], [262 * m, 0.2, 0.4, -300]])
   }
 }
@@ -96,7 +122,7 @@ function wavBytes(samples: number[]): Uint8Array {
 }
 
 /** 返回可播放的音效文件路径（不存在则合成缓存） */
-const KINDS = ["tap", "pop", "flip", "spin", "win", "boom", "error"]
+const KINDS = ["tap", "pop", "flip", "spin", "win", "boom", "error", "whoosh"]
 
 export function soundFile(pack: string, kind: string): string {
   const safePack = PACKS[pack] ? pack : "bell"

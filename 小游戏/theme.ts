@@ -1,7 +1,7 @@
 /**
  * theme.ts — 小游戏：偏好、三语、配色与合成音效
  * 语言只有三项：简体中文 / 繁體中文 / English（Kyle 指定，无「跟随系统」）
- * 外观三项：跟随系统 / 白天 / 黑夜
+ * 外观三项：跟随系统 / 浅色 / 深色
  */
 
 import { Path, useState } from "scripting"
@@ -11,7 +11,7 @@ declare const FileManager: any
 
 export type Lang = "zh" | "tw" | "en"
 export type Appearance = "system" | "light" | "dark"
-export type FeedbackKind = "tap" | "spin" | "win" | "pop" | "boom" | "flip" | "error"
+export type FeedbackKind = "tap" | "spin" | "win" | "pop" | "boom" | "flip" | "error" | "whoosh"
 
 export type SoundPack = "bell" | "marimba" | "drops" | "bubble" | "sparkle"
 export const SOUND_PACKS: { id: SoundPack; zh: string; tw: string; en: string }[] = [
@@ -139,6 +139,7 @@ export const TOOL_COLORS: Record<string, [string, string]> = {
   pipes: ["#1B9BD8", "#7FD8FF"],
   snowbro: ["#4FB6E8", "#A8E2FF"],
   dig: ["#B85C1E", "#F2A65A"],
+  arrow: ["#3F51B5", "#8E9BFF"],
 }
 
 /**

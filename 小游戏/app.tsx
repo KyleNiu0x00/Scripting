@@ -1,5 +1,5 @@
 /**
- * app.tsx — 小游戏首页 + 设置页 + 游戏路由（19 个游戏：18 个 Kyle 2026-12-25 全做 + 挖宝藏 2026-12-26 整合）
+ * app.tsx — 小游戏首页 + 设置页 + 游戏路由（20 个游戏：18 个 Kyle 2026-12-25 全做 + 挖宝藏 2026-12-26 整合）
  * 卡片与顶栏用 Liquid Glass 玻璃效果，图标为 icons.tsx 原创重绘。
  */
 
@@ -16,10 +16,14 @@ import { GuessNumGame, MemoryGame, ReversiGame } from "./games_d"
 import { Match3Game, StackGame, TetrisGame } from "./games_e"
 import { PipesGame, SnowBroGame } from "./games_f"
 import { DigGame } from "./games_g"
+import { ArrowGame } from "./games_h"
 
 type ToolDef = { id: string; zh: string; tw: string; en: string }
 
 const GAMES: ToolDef[] = [
+  { id: "arrow", zh: "箭头逃脱", tw: "箭頭逃脫", en: "Arrow Escape" },
+  { id: "snowbro", zh: "雪上兄弟", tw: "雪上兄弟", en: "Snow Bros" },
+  { id: "dig", zh: "挖宝藏", tw: "挖寶藏", en: "Treasure Dig" },
   { id: "mines", zh: "扫雷", tw: "掃雷", en: "Minesweeper" },
   { id: "g2048", zh: "2048", tw: "2048", en: "2048" },
   { id: "snake", zh: "贪吃蛇", tw: "貪吃蛇", en: "Snake" },
@@ -37,8 +41,6 @@ const GAMES: ToolDef[] = [
   { id: "match3", zh: "消消乐", tw: "消消樂", en: "Match 3" },
   { id: "stack", zh: "叠罗汉", tw: "疊羅漢", en: "Stack Tower" },
   { id: "pipes", zh: "接水管", tw: "接水管", en: "Pipe Connect" },
-  { id: "snowbro", zh: "雪上兄弟", tw: "雪上兄弟", en: "Snow Bros" },
-  { id: "dig", zh: "挖宝藏", tw: "挖寶藏", en: "Treasure Dig" },
 ]
 
 export default function App() {
@@ -51,7 +53,11 @@ export default function App() {
   // 点另一张卡片把选中的移到那里，操作条可置顶/左右移/恢复默认，顺序自动保存
   const [savedOrder, setSavedOrder] = useSavedState<string[]>("home.order", GAMES.map((t) => t.id))
   const [savedPinned, setSavedPinned] = useSavedState<string[]>("home.pinned", [])
-  const order = normalizeOrder(savedOrder, GAMES.map((t) => t.id))
+  // Kyle 2026-12-26：箭头逃脱/雪上兄弟/挖宝藏设为前三个（一次性迁移，之后可自由长按排序）
+  const [front3Done, setFront3Done] = useSavedState<boolean>("home.front3.v1", false)
+  const FRONT3 = ["arrow", "snowbro", "dig"]
+  const rawOrder = normalizeOrder(savedOrder, GAMES.map((t) => t.id))
+  const order = front3Done ? rawOrder : [...FRONT3, ...rawOrder.filter((id) => !FRONT3.includes(id))]
   const pinned = normalizePinned(savedPinned, order)
   const [editMode, setEditMode] = useState(false)
   const [selectedId, setSelectedId] = useState<string>("")
@@ -70,7 +76,7 @@ export default function App() {
     }
     feedback("tap")
     if (selectedId && selectedId !== id) {
-      setSavedOrder(moveTo(order, pinned, selectedId, id))
+      setFront3Done(true); setSavedOrder(moveTo(order, pinned, selectedId, id))
     } else {
       setSelectedId(id)
     }
@@ -117,6 +123,7 @@ export default function App() {
     case "pipes": body = <PipesGame {...toolProps} />; break
     case "snowbro": body = <SnowBroGame {...toolProps} />; break
     case "dig": body = <DigGame {...toolProps} />; break
+    case "arrow": body = <ArrowGame {...toolProps} />; break
     case "settings":
       body = (
         <Settings
@@ -151,18 +158,18 @@ export default function App() {
                     selected={pinned.includes(selectedId)}
                     action={() => {
                       const next = togglePin(order, pinned, selectedId)
-                      setSavedOrder(next.order)
+                      setFront3Done(true); setSavedOrder(next.order)
                       setSavedPinned(next.pinned)
                       feedback("pop")
                     }}
                   />
-                  <Chip pal={pal} title="◀" action={() => { setSavedOrder(moveStep(order, pinned, selectedId, -1)); feedback("tap") }} />
-                  <Chip pal={pal} title="▶" action={() => { setSavedOrder(moveStep(order, pinned, selectedId, 1)); feedback("tap") }} />
+                  <Chip pal={pal} title="◀" action={() => { setFront3Done(true); setSavedOrder(moveStep(order, pinned, selectedId, -1)); feedback("tap") }} />
+                  <Chip pal={pal} title="▶" action={() => { setFront3Done(true); setSavedOrder(moveStep(order, pinned, selectedId, 1)); feedback("tap") }} />
                   <Chip
                     pal={pal}
                     title={L("恢复默认", "恢復預設", "Reset")}
                     action={() => {
-                      setSavedOrder(GAMES.map((t) => t.id))
+                      setFront3Done(true); setSavedOrder(GAMES.map((t) => t.id))
                       setSavedPinned([])
                       feedback("tap")
                     }}
@@ -283,8 +290,8 @@ function Settings({
     prefs.appearance === "system"
       ? L("跟随系统", "跟隨系統", "System")
       : prefs.appearance === "light"
-        ? L("白天", "白天", "Light")
-        : L("黑夜", "黑夜", "Dark")
+        ? L("浅色", "淺色", "Light")
+        : L("深色", "深色", "Dark")
 
   const row = (icon: string, title: string, value: string, key: "lang" | "appearance" | "sound") => (
       <HStack
@@ -418,10 +425,10 @@ function Settings({
                   {option(L("跟随系统", "跟隨系統", "System"), prefs.appearance === "system", () =>
                     onChange({ ...prefs, appearance: "system" as Appearance }),
                   )}
-                  {option(L("白天", "白天", "Light"), prefs.appearance === "light", () =>
+                  {option(L("浅色", "淺色", "Light"), prefs.appearance === "light", () =>
                     onChange({ ...prefs, appearance: "light" as Appearance }),
                   )}
-                  {option(L("黑夜", "黑夜", "Dark"), prefs.appearance === "dark", () =>
+                  {option(L("深色", "深色", "Dark"), prefs.appearance === "dark", () =>
                     onChange({ ...prefs, appearance: "dark" as Appearance }),
                   )}
                 </VStack>
@@ -486,7 +493,7 @@ function Settings({
         <VStack spacing={2} frame={{ maxWidth: "infinity" }} padding={{ horizontal: 16, bottom: 10 }}>
           <BrandMark dark={pal.dark} subColor={pal.sub} />
           <Text font={12} foregroundStyle={pal.faint} multilineTextAlignment="center" frame={{ maxWidth: "infinity" }}>
-            {L("小游戏 1.3.0 · 19 个游戏，随时玩一下", "小遊戲 1.3.0 · 19 個遊戲，隨時玩一下", "Little Games 1.3.0 · 19 games in one")}
+            {L("小游戏 1.5.6 · 20 个游戏，随时玩一下", "小遊戲 1.5.6 · 20 個遊戲，隨時玩一下", "Little Games 1.5.6 · 20 games in one")}
           </Text>
         </VStack>
       </VStack>

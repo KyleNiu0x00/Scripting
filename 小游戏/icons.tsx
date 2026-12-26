@@ -1,5 +1,5 @@
 /**
- * icons.tsx — 19 个游戏图标全部用 Canvas 代码原创重绘
+ * icons.tsx — 20 个游戏图标全部用 Canvas 代码原创重绘
  * 统一语言：彩色玻璃球底（渐变 + 高光 + 细描边）+ 白色几何图形，
  * 不使用任何原作素材，也不使用 SF Symbols 冒充。
  * 结构与 Canvas API 沿用小决定 icons.tsx（已真机验证的写法）。
@@ -428,6 +428,16 @@ function glyph(ctx: Ctx, id: string) {
       circle(ctx, 76, 34, 10, "#FFD93D", "#D9930D", 3)
       text(ctx, "¥", 76, 35, 12, "#9A6200")
       star(ctx, 24, 30, 6, "#FFE9A8")
+      break
+    }
+    case "arrow": {
+      // 箭头逃脱意象：三支折线箭头朝不同方向（原创几何）
+      polyline(ctx, [[24, 78], [24, 44], [52, 44]], W, 7)
+      ctx.beginPath(); ctx.moveTo(66, 44); ctx.lineTo(50, 35); ctx.lineTo(50, 53); ctx.closePath(); ctx.fillStyle = W; ctx.fill()
+      polyline(ctx, [[76, 24], [76, 58], [52, 58]], W70, 7)
+      ctx.beginPath(); ctx.moveTo(38, 58); ctx.lineTo(54, 49); ctx.lineTo(54, 67); ctx.closePath(); ctx.fillStyle = W70; ctx.fill()
+      polyline(ctx, [[40, 88], [64, 88], [64, 72]], "#FFD93D", 7)
+      ctx.beginPath(); ctx.moveTo(64, 58); ctx.lineTo(55, 74); ctx.lineTo(73, 74); ctx.closePath(); ctx.fillStyle = "#FFD93D"; ctx.fill()
       break
     }
     default:
