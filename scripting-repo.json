@@ -38,6 +38,16 @@
         "puzzle",
         "board"
       ]
+    },
+    {
+      "slug": "moon-bay-gold-game",
+      "path": "月湾淘金",
+      "tags": [
+        "game",
+        "gold",
+        "miner",
+        "arcade"
+      ]
     }
   ]
 }
