@@ -3,7 +3,8 @@
  * 箭头逃脱（Kyle 2026-12-26 参考图委托，demo）：满屏折线箭头交错，
  * 点一支箭头，它沿箭头方向滑出棋盘；前方被别的箭头挡住就出不去，
  * 要按正确顺序把全部箭头清完。100 关种子固定生成、越往后越大越密；
- * 提示高亮一支能滑出的，橡皮每关 3 次直接移除任意一支。
+ * 提示每关 2 次金光晕高亮，橡皮每关 3 次直接移除任意一支；
+ * 2026-12-27 参考图改造：网格纸背景（# 开关）、多色箭头（调色板切换）、棋盘加大箭头变小。
  * 图形全部 Canvas 原创绘制，无素材无网络。全部文案三语；
  * 舞台死尺寸居中（GeometryReader 在 ScrollView 里会被拉高，真机教训，不用它）；
  * 点击层整格铺满（overlay 只撑子内容大小，子内容必须铺满 frame）。
@@ -23,6 +24,7 @@ export type ArrowPiece = {
   id: number
   cells: [number, number][] // 折线路径（尾→头），相邻格连通，箭头在末端
   dir: [number, number] // 箭头指向 = 最后一步方向
+  colorIdx: number // 多色模式颜色下标（生成时图着色，相邻尽量不同色）
 }
 export type ArrowLevelCfg = {
   level: number
@@ -36,13 +38,13 @@ export type ArrowLevel = { cfg: ArrowLevelCfg; arrows: ArrowPiece[] }
 export function arrowLevelConfig(level: number): ArrowLevelCfg {
   const lv = Math.max(1, Math.min(ARROW_MAX_LEVEL, Math.floor(level)))
   const t = (lv - 1) / (ARROW_MAX_LEVEL - 1)
-  // Kyle 2026-12-26：从第 1 关起箭头铺满画布（占格率 100%），
-  // 画布从小到大依次增大：第 1 关 6×8 → 第 100 关 12×16
-  const cols = Math.round(6 + t * 6) // 6 → 12 列
-  const rows = Math.round(8 + t * 8) // 8 → 16 行
-  const maxLen = Math.round(5 + t * 2) // 5 → 7 格
-  const avgLen = (3 + maxLen) / 2
-  const target = Math.max(8, Math.round((cols * rows) / avgLen)) // 铺满后的预估支数
+  // Kyle 2026-12-27 对比图批评：箭头要细密迷宫式、完全打乱。
+  // 网格大幅加密：第 1 关 14×20 → 第 100 关 28×40（舞台死尺寸不变，格子约 23→12pt），
+  // 单支 3~8 格、平均约 5.5 格，100 关约 200 支。
+  const cols = Math.round((14 + t * 14) / 2) * 2 // 14 → 28 列（偶数）
+  const rows = Math.round((20 + t * 20) / 2) * 2 // 20 → 40 行（偶数）
+  const maxLen = 8 // 单支最长 8 格，禁止长直排排站
+  const target = Math.max(8, Math.round((cols * rows) / 5.5)) // 铺满后的预估支数
   return { level: lv, cols, rows, target, maxLen }
 }
 
@@ -105,6 +107,26 @@ export function nextArrowLives(lives: number, event: "mistake" | "reset"): numbe
   return Math.max(0, Math.min(ARROW_LIVES, lives) - 1)
 }
 
+/** 提示每关只有 2 次（Kyle 2026-12-27），重开/选关/过关重置 */
+export const ARROW_HINTS = 2
+export function nextArrowHints(hints: number, event: "use" | "reset"): number {
+  if (event === "reset") return ARROW_HINTS
+  return Math.max(0, Math.min(ARROW_HINTS, hints) - 1)
+}
+
+/**
+ * 多色箭头（Kyle 2026-12-27 参考图）：红/橙/绿/蓝/紫五色，
+ * 生成时按相邻关系图着色（贪心选邻居没用过的色），相邻尽量不同色；
+ * 暗色模式用亮色变体。单色模式统一深蓝紫/浅紫。
+ */
+export const ARROW_COLORS_LIGHT = ["#E03131", "#F08C00", "#2B8A3E", "#1971C2", "#7048E8"]
+export const ARROW_COLORS_DARK = ["#FF6B6B", "#FFA94D", "#51CF66", "#4DABF7", "#B197FC"]
+export function arrowColor(colorIdx: number, dark: boolean, multi: boolean): string {
+  if (!multi) return dark ? "#A5B4FC" : "#3B3B8F"
+  const palette = dark ? ARROW_COLORS_DARK : ARROW_COLORS_LIGHT
+  return palette[((colorIdx % palette.length) + palette.length) % palette.length]
+}
+
 /** 找一支当前能滑出的箭头（提示用），没有返回 null */
 export function findRemovableArrow(
   arrows: ArrowPiece[],
@@ -157,15 +179,54 @@ export function arrowBlockerFast(index: ArrowIndex, arrow: ArrowPiece): number |
 }
 
 /**
- * 关卡生成（铺满 + 地狱级缠绕 + 保证有解，Kyle 2026-12-26：
- * 「让箭头在一块儿相互缠绕，难度默认直接就是地狱级，没有其他选项」）：
- * 1) 蛇形 Hamiltonian 路径铺满全部格子（占格率 100%），
- *    大量 2-opt 翻折（400×格数）把路径揉得高度弯曲交错；
- * 2) 沿路径切成 3~maxLen 格的段，每段一支箭头（头尾两向可选）；
- * 3) 多候选模拟退火搜索定向：评分 = 平均挡路数×10 + 依赖链长×0.7
- *    − 开局可出超 1 支的惩罚×12 − 全程平均可选数×2，成环重罚；
- *    取最缠绕的候选。实测 100 关：开局可出 ≤2 支、平均挡路 ≈2.8 支、
- *    依赖链接近支数、全程平均可选 ≈1.5 支，且全部有解。
+ * 点按容错（格子小到约 12pt 时用）：px/py 为格坐标系浮点位置，
+ * 在落点周围 3×3 格的箭头里找折线离落点最近的一支——点到箭头线
+ * 附近就算这支，不必精确点中它占的格子。
+ */
+export function arrowAtPoint(index: ArrowIndex, px: number, py: number): ArrowPiece | null {
+  const cx = Math.floor(px)
+  const cy = Math.floor(py)
+  const candIds = new Set<number>()
+  for (let y = cy - 1; y <= cy + 1; y++)
+    for (let x = cx - 1; x <= cx + 1; x++) {
+      if (x < 0 || x >= index.cols || y < 0 || y >= index.rows) continue
+      const id = index.byCell[y * index.cols + x]
+      if (id >= 0) candIds.add(id)
+    }
+  let best: ArrowPiece | null = null
+  let bestDist = Infinity
+  for (const id of candIds) {
+    const a = index.byId.get(id)
+    if (!a) continue
+    for (let i = 1; i < a.cells.length; i++) {
+      const ax = a.cells[i - 1][0] + 0.5
+      const ay = a.cells[i - 1][1] + 0.5
+      const bx = a.cells[i][0] + 0.5
+      const by = a.cells[i][1] + 0.5
+      const vx = bx - ax
+      const vy = by - ay
+      const tt = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy)))
+      const dx = px - (ax + vx * tt)
+      const dy = py - (ay + vy * tt)
+      const d = dx * dx + dy * dy
+      if (d < bestDist) {
+        bestDist = d
+        best = a
+      }
+    }
+  }
+  return best ?? arrowAtCellFast(index, cx, cy)
+}
+
+/**
+ * 关卡生成（细密迷宫 + 地狱级 + 保证有解，Kyle 2026-12-27 对比图批评后重做）：
+ * 旧版蛇形路径 2-opt 翻折不足、切段太长，后期关卡是长直水平箭头排排站。
+ * 新版：1) 棋盘加密到 14×20 → 28×40，分条带做 2×2 plaquette 翻转
+ * 随机化 Hamiltonian 环——弯道率约 0.6、横竖混杂、100% 铺满；
+ * 2) DP 切成 3~8 格短段（直段 ≤6 格），每段头为段内势最小端，
+ * 势方向朝外侧角（左半朝左、右半朝右、上下交替），挡路箭头的势
+ * 必更小 ⇒ 依赖图无环、保证有解；DP 成本重罚开局可出的段；
+ * 3) 定向爬山（保持无环）压全程平均可选、打散清除顺序。
  * 种子由关卡号决定，同关每次一样。
  */
 // 关卡生成结果模块级缓存：同一关只生成一次，进出选关/重开不重复生成
@@ -182,63 +243,179 @@ export function generateArrows(level: number): ArrowLevel {
   const cfg = arrowLevelConfig(level)
   const cached = arrowLevelCache.get(cfg.level)
   if (cached) return cached
-  const { cols, rows, maxLen } = cfg
+  const { cols, rows } = cfg
   const rng = mulberry32((cfg.level * 2654435761) ^ 0x9e3779b9)
   const n = cols * rows
 
-  const buildPath = (): [number, number][] => {
-    const path: [number, number][] = []
-    for (let y = 0; y < rows; y++) {
-      if (y % 2 === 0) for (let x = 0; x < cols; x++) path.push([x, y])
-      else for (let x = cols - 1; x >= 0; x--) path.push([x, y])
+  // 条带划分：左半条带箭头朝左、右半朝右，条带内上下交替（势函数方向对）。
+  // 势 P：左+上 x+y / 左+下 x-y / 右+下 -x-y / 右+上 -x+y。
+  const nStrips = cols <= 18 ? 2 : 4
+  const bounds = Array.from({ length: nStrips + 1 }, (_, s) => Math.round((s * cols) / nStrips))
+  const potential = Array.from({ length: nStrips }, (_, s) => {
+    const left = s < nStrips / 2
+    const up = s % 2 === 0
+    return left
+      ? up
+        ? (x: number, y: number) => x + y
+        : (x: number, y: number) => x - y
+      : up
+        ? (x: number, y: number) => -x + y
+        : (x: number, y: number) => -x - y
+  })
+
+  // 单条带：2 行一组的环起步，2×2 plaquette 翻转随机化（局部翻转保持
+  // 每格度数=2、100% 铺满），横竖占比用翻转偏置拉回 42%~58%。
+  const buildStripCycles = (s: number): [number, number][][] => {
+    const x0 = bounds[s]
+    const w = bounds[s + 1] - bounds[s]
+    const h = new Uint8Array(rows * (w - 1)) // h[y][x]: (x,y)-(x+1,y)
+    const v = new Uint8Array((rows - 1) * w) // v[y][x]: (x,y)-(x,y+1)
+    const H = (x: number, y: number) => y * (w - 1) + x
+    const V = (x: number, y: number) => y * w + x
+    for (let y = 0; y < rows; y++) for (let x = 0; x < w - 1; x++) h[H(x, y)] = 1
+    for (let y = 0; y < rows; y += 2) {
+      v[V(0, y)] = 1
+      v[V(w - 1, y)] = 1
     }
-    // 2-opt 翻折：path[i] 与 path[j] 相邻且翻转 i+1..j 后两端仍相邻，
-    // 则翻转该段——路径仍铺满全盘，但走向被揉弯交错（地狱级加大次数）
-    const iters = n * 400
+    let horiz = rows * (w - 1)
+    const nn = w * rows
+    const iters = nn * 420
     for (let k = 0; k < iters; k++) {
-      const i = Math.floor(rng() * (n - 2))
-      const j = i + 2 + Math.floor(rng() * (n - i - 2))
-      if (Math.abs(path[i][0] - path[j][0]) + Math.abs(path[i][1] - path[j][1]) !== 1) continue
-      if (
-        j + 1 < n &&
-        Math.abs(path[i + 1][0] - path[j + 1][0]) + Math.abs(path[i + 1][1] - path[j + 1][1]) !== 1
-      )
-        continue
-      let a = i + 1
-      let b = j
-      while (a < b) {
-        const tmp = path[a]
-        path[a] = path[b]
-        path[b] = tmp
-        a++
-        b--
+      const x = Math.floor(rng() * (w - 1))
+      const y = Math.floor(rng() * (rows - 1))
+      const ht = h[H(x, y)]
+      const hb = h[H(x, y + 1)]
+      const vl = v[V(x, y)]
+      const vr = v[V(x + 1, y)]
+      if (ht && hb && !vl && !vr) {
+        if (horiz / nn < 0.42 && rng() < 0.7) continue
+        h[H(x, y)] = 0
+        h[H(x, y + 1)] = 0
+        v[V(x, y)] = 1
+        v[V(x + 1, y)] = 1
+        horiz -= 2
+      } else if (vl && vr && !ht && !hb) {
+        if (horiz / nn > 0.58 && rng() < 0.7) continue
+        v[V(x, y)] = 0
+        v[V(x + 1, y)] = 0
+        h[H(x, y)] = 1
+        h[H(x, y + 1)] = 1
+        horiz += 2
       }
     }
-    return path
+    // 遍历环（翻转可能拆成多个环，每环单独切段）
+    const seen = new Uint8Array(nn)
+    const cycles: [number, number][][] = []
+    const nbrs = (x: number, y: number): [number, number][] => {
+      const r: [number, number][] = []
+      if (x > 0 && h[H(x - 1, y)]) r.push([x - 1, y])
+      if (x < w - 1 && h[H(x, y)]) r.push([x + 1, y])
+      if (y > 0 && v[V(x, y - 1)]) r.push([x, y - 1])
+      if (y < rows - 1 && v[V(x, y)]) r.push([x, y + 1])
+      return r
+    }
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < w; x++) {
+        if (seen[y * w + x]) continue
+        const cyc: [number, number][] = []
+        let cur: [number, number] | undefined = [x, y]
+        let prev: [number, number] | null = null
+        do {
+          seen[cur[1] * w + cur[0]] = 1
+          cyc.push([cur[0] + x0, cur[1]])
+          const nxt = nbrs(cur[0], cur[1]).find(
+            (pt) => !prev || pt[0] !== prev[0] || pt[1] !== prev[1],
+          )
+          prev = cur
+          cur = nxt
+        } while (cur && !(cur[0] === x && cur[1] === y))
+        cycles.push(cyc)
+      }
+    return cycles
   }
 
-  const cutSegments = (path: [number, number][]): [number, number][][] => {
-    const segs: [number, number][][] = []
-    let i = 0
-    while (i < n) {
-      const remain = n - i
-      let len: number
-      if (remain <= maxLen) len = remain
-      else {
-        len = rng() < 0.15 ? 2 : 3 + Math.floor(rng() * (maxLen - 2)) // 偶尔2格，其余3..maxLen
-        if (remain - len < 2) len = remain - 2
-        if (remain - len === 1) len = remain - 2
+  // DP 切段：段长 3~8、直段 ≤6 格、一端为段内势最小（头），
+  // 成本重罚「头在边界朝外」（开局可出），其次长度偏离与零弯道。
+  // 返回定向好的段（尾→头），切不出来返回 null。
+  const cutCycle = (
+    cyc: [number, number][],
+    p: (x: number, y: number) => number,
+  ): [number, number][][] | null => {
+    const L = cyc.length
+    let bestParts: { c: [number, number][]; i: number; j: number }[] | null = null
+    let bestCost = Infinity
+    const attempts = L <= 24 ? L : 24
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const off = L <= 24 ? attempt : Math.floor(rng() * L)
+      const c = cyc.slice(off).concat(cyc.slice(0, off))
+      const pv = c.map(([x, y]) => p(x, y))
+      const dp = new Array(L + 1).fill(Infinity)
+      const from = new Array(L + 1).fill(-1)
+      dp[0] = 0
+      for (let i = 0; i < L; i++) {
+        if (dp[i] === Infinity) continue
+        for (let len = 3; len <= 8; len++) {
+          const j = i + len
+          if (j > L) continue
+          let mn = Infinity
+          for (let k = i; k < j; k++) if (pv[k] < mn) mn = pv[k]
+          if (pv[i] !== mn && pv[j - 1] !== mn) continue
+          let run = 2 // 当前直段格数（首两格）
+          let bad = false
+          let bendsSeg = 0
+          for (let k = i + 2; k < j; k++) {
+            const sameDir =
+              c[k - 1][0] - c[k - 2][0] === c[k][0] - c[k - 1][0] &&
+              c[k - 1][1] - c[k - 2][1] === c[k][1] - c[k - 1][1]
+            if (sameDir) {
+              run++
+              if (run > 6) bad = true
+            } else {
+              run = 2
+              bendsSeg++
+            }
+          }
+          if (bad) continue
+          const headAtStart = pv[i] <= pv[j - 1]
+          const head = headAtStart ? c[i] : c[j - 1]
+          const prev = headAtStart ? c[i + 1] : c[j - 2]
+          const dx = head[0] - prev[0]
+          const dy = head[1] - prev[1]
+          const freeHead =
+            head[0] + dx < 0 || head[0] + dx >= cols || head[1] + dy < 0 || head[1] + dy >= rows
+              ? 1
+              : 0
+          const cost = freeHead * 100 + Math.abs(len - 5.5) * 1.5 - bendsSeg * 2 + (bendsSeg === 0 ? 6 : 0) + rng() * 2
+          if (dp[i] + cost < dp[j]) {
+            dp[j] = dp[i] + cost
+            from[j] = i
+          }
+        }
       }
-      segs.push(path.slice(i, i + len))
-      i += len
+      if (dp[L] === Infinity || dp[L] >= bestCost) continue
+      bestCost = dp[L]
+      const parts: { c: [number, number][]; i: number; j: number }[] = []
+      let j = L
+      while (j > 0) {
+        const i = from[j]
+        parts.push({ c, i, j })
+        j = i
+      }
+      parts.reverse()
+      bestParts = parts
     }
-    return segs
+    if (!bestParts) return null
+    return bestParts.map(({ c, i, j }) => {
+      const seg = c.slice(i, j)
+      const headAtStart = p(seg[0][0], seg[0][1]) <= p(seg[seg.length - 1][0], seg[seg.length - 1][1])
+      return headAtStart ? [...seg].reverse() : seg
+    })
   }
 
   // 每段两向的依赖集合（射线上的其他箭头），占格固定只需算一次
   const depOptions = (segs: [number, number][][]): number[][][] => {
-    const occ = new Map<string, number>()
-    segs.forEach((seg, idx) => seg.forEach(([x, y]) => occ.set(keyOf(x, y), idx)))
+    const occ = new Int32Array(n).fill(-1)
+    segs.forEach((seg, idx) => seg.forEach(([x, y]) => (occ[y * cols + x] = idx)))
     return segs.map((seg, idx) =>
       [false, true].map((flip) => {
         const cells = flip ? [...seg].reverse() : seg
@@ -250,8 +427,8 @@ export function generateArrows(level: number): ArrowLevel {
         let x = head[0] + dx
         let y = head[1] + dy
         while (x >= 0 && x < cols && y >= 0 && y < rows) {
-          const o = occ.get(keyOf(x, y))
-          if (o !== undefined && o !== idx) dep.add(o)
+          const o = occ[y * cols + x]
+          if (o >= 0 && o !== idx) dep.add(o)
           x += dx
           y += dy
         }
@@ -261,17 +438,15 @@ export function generateArrows(level: number): ArrowLevel {
   }
 
   type Eval = {
-    score: number
     stuck: number
     free0: number
     avgDep: number
     avgChoice: number
     corrSum: number
+    jumpNorm: number
   }
-  // 无分配热循环 evaluate（性能优化：退火每步全量评估，旧版每步分配
-  // deps/dependents/order 等数组，真机 JS 引擎慢数倍）。
-  // revOpts[d] = [i, flipNeeded] 列表：i 在该定向下依赖 d，预compute 一次，
-  // Kahn 时按 flips[j] 是否匹配递减，不再每步重建 dependents。
+  // 无分配热循环 evaluate：revOpts 预compute，Kahn 拓扑清除模拟，
+  // 同时算开局可出/平均挡路/全程平均可选/顺序打散（跳跃+相关性）。
   const makeEvaluator = (depOpts: number[][][], centers: [number, number][]) => {
     const m = depOpts.length
     const revOpts: [number, number][][] = depOpts.map(() => [])
@@ -279,7 +454,6 @@ export function generateArrows(level: number): ArrowLevel {
       opts.forEach((ds, flip) => ds.forEach((d) => revOpts[d].push([i, flip]))),
     )
     const remaining = new Int16Array(m)
-    const chainArr = new Int16Array(m)
     const queue = new Int16Array(m)
     return (flips: boolean[]): Eval => {
       let depTotal = 0
@@ -289,30 +463,26 @@ export function generateArrows(level: number): ArrowLevel {
         const c = depOpts[i][flips[i] ? 1 : 0].length
         remaining[i] = c
         depTotal += c
-        chainArr[i] = 1
         if (c === 0) queue[qTail++] = i
       }
       const free0 = qTail
       let removed = 0
       let choiceSum = 0
-      let chain = 0
       let jump = 0
       let prevCx = 0
       let prevCy = 0
-      // corr 累加量：x=清除顺序下标，y=中心坐标
       let sumX = 0
+      let sumX2 = 0
       let sumY = 0
       let sumXY = 0
       let sumYY = 0
-      let sumX2 = 0
       let sumY2 = 0
       let sumXY2 = 0
       let sumYY2 = 0
       while (qHead < qTail) {
         choiceSum += qTail - qHead
         const i = queue[qHead++]
-        const stepIdx = removed
-        removed++
+        const stepIdx = removed++
         const cx = centers[i][0]
         const cy = centers[i][1]
         if (stepIdx > 0) jump += Math.abs(cx - prevCx) + Math.abs(cy - prevCy)
@@ -326,13 +496,6 @@ export function generateArrows(level: number): ArrowLevel {
         sumY2 += cy
         sumXY2 += stepIdx * cy
         sumYY2 += cy * cy
-        const ds = depOpts[i][flips[i] ? 1 : 0]
-        if (ds.length) {
-          let mx = 0
-          for (let k = 0; k < ds.length; k++) if (chainArr[ds[k]] > mx) mx = chainArr[ds[k]]
-          chainArr[i] = mx + 1
-        }
-        if (chainArr[i] > chain) chain = chainArr[i]
         const rev = revOpts[i]
         for (let k = 0; k < rev.length; k++) {
           const j = rev[k][0]
@@ -348,94 +511,145 @@ export function generateArrows(level: number): ArrowLevel {
         jumpNorm = jump / (removed - 1) / (cols + rows)
         const corrOf = (sy: number, sxy: number, syy: number) => {
           const num = removed * sxy - sumX * sy
-          const den = Math.sqrt(
-            (removed * sumX2 - sumX * sumX) * (removed * syy - sy * sy),
-          )
+          const den = Math.sqrt((removed * sumX2 - sumX * sumX) * (removed * syy - sy * sy))
           return den ? num / den : 0
         }
         corrSum = Math.abs(corrOf(sumY, sumXY, sumYY)) + Math.abs(corrOf(sumY2, sumXY2, sumYY2))
       }
-      const score =
-        (stuck ? -200 * stuck : 0) +
-        avgDep * 10 +
-        (stuck ? 0 : chain) * 0.7 -
-        Math.max(0, free0 - 1) * 34 -
-        (free0 === 0 ? 100 : 0) -
-        avgChoice * 7 +
-        jumpNorm * 70 -
-        corrSum * 55
-      return { score, stuck, free0, avgDep, avgChoice, corrSum }
+      return { stuck, free0, avgDep, avgChoice, corrSum, jumpNorm }
     }
   }
-  // 达标即提前退出（地狱级指标线）：有解、开局可出 ≤2、平均挡路 ≥2.2、
-  // 全程平均可选 ≤1.95、顺序相关 ≤0.65
-  const goodEnough = (e: Eval) =>
-    e.stuck === 0 && e.free0 >= 1 && e.free0 <= 2 && e.avgDep >= 2.2 && e.avgChoice <= 1.95 && e.corrSum <= 0.65
 
-  // 候选数/退火步数按棋盘大小自适应（大棋盘单步评估更贵，候选更少）
-  const candCount = n < 80 ? 20 : n < 140 ? 18 : 16
-  const annealSteps = n < 80 ? 3000 : n < 140 ? 2400 : 1900
-  let best: {
-    segs: [number, number][][]
-    flips: boolean[]
-    score: number
-    stuck: number
-    free0: number
-  } | null = null
-  // 正常一轮候选必出有解缠绕局；万一全卡住/开局可出 >3 就继续换候选（种子流延续，仍确定性）
-  for (let round = 0; round < 8 && (!best || best.stuck > 0 || best.free0 > 3); round++) {
-    for (let cand = 0; cand < candCount; cand++) {
-      const segs = cutSegments(buildPath())
-      const depOpts = depOptions(segs)
-      const centers = segs.map(
-        (seg) =>
-          [
-            seg.reduce((sum, c) => sum + c[0], 0) / seg.length,
-            seg.reduce((sum, c) => sum + c[1], 0) / seg.length,
-          ] as [number, number],
-      )
-      const evaluate = makeEvaluator(depOpts, centers)
-      const flips = segs.map(() => rng() < 0.5)
-      let cur = evaluate(flips)
-      let localBest = { score: cur.score, stuck: cur.stuck, flips: [...flips], ev: cur }
-      for (let step = 0; step < annealSteps; step++) {
-        if (step >= 300 && goodEnough(localBest.ev)) break // 达标提前退出
-        const i = Math.floor(rng() * segs.length)
+  // 生成尝试：势定向保证无环（stuck=0），切段失败/异常则换种子流重试（仍确定性）
+  let chosen: { segs: [number, number][][]; flips: boolean[] } | null = null
+  for (let attempt = 0; attempt < 8 && !chosen; attempt++) {
+    const segs: [number, number][][] = []
+    let cutOk = true
+    for (let s = 0; s < nStrips && cutOk; s++) {
+      for (const cyc of buildStripCycles(s)) {
+        const parts = cutCycle(cyc, potential[s])
+        if (!parts) {
+          cutOk = false
+          break
+        }
+        segs.push(...parts)
+      }
+    }
+    if (!cutOk || segs.reduce((sum, seg) => sum + seg.length, 0) !== n) continue
+    // 段序打乱：id 顺序不带条带/位置信息，清除顺序与提示选择不被 id 污染
+    for (let i = segs.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1))
+      const tmp = segs[i]
+      segs[i] = segs[j]
+      segs[j] = tmp
+    }
+    const depOpts = depOptions(segs)
+    const centers = segs.map(
+      (seg) =>
+        [
+          seg.reduce((sum, c) => sum + c[0], 0) / seg.length,
+          seg.reduce((sum, c) => sum + c[1], 0) / seg.length,
+        ] as [number, number],
+    )
+    const evaluate = makeEvaluator(depOpts, centers)
+    const flips = new Array(segs.length).fill(false) // 势定向（构造保证无环）
+    let cur = evaluate(flips)
+    if (cur.stuck > 0) continue
+    // 定向爬山：翻转单支（保持无环）压全程平均可选、打散顺序；
+    // 每轮随机抽 70 支试翻，取最优一支落地，无改进即停。
+    const scoreOf = (e: Eval) =>
+      -Math.max(0, e.free0 - 2) * 200 - e.avgChoice * 80 - e.corrSum * 160 + e.avgDep * 5 + e.jumpNorm * 160
+    let curScore = scoreOf(cur)
+    let bestFlips = [...flips]
+    let bestScore = curScore
+    const m = segs.length
+    for (let round = 0; round < 220; round++) {
+      let bestFlip = -1
+      let bestEv: Eval | null = null
+      let roundBest = curScore
+      let escapeFlip = -1
+      let escapeEv: Eval | null = null
+      let escapeScore = -Infinity
+      const candIdx = Array.from({ length: m }, (_, i) => i)
+      for (let i = m - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1))
+        const tmp = candIdx[i]
+        candIdx[i] = candIdx[j]
+        candIdx[j] = tmp
+      }
+      for (const i of candIdx.slice(0, 70)) {
         flips[i] = !flips[i]
         const ev = evaluate(flips)
-        const temp = 2 * (1 - step / annealSteps)
-        if (ev.score >= cur.score || rng() < Math.exp((ev.score - cur.score) / Math.max(temp, 0.01))) {
-          cur = ev
-          if (ev.score > localBest.score)
-            localBest = { score: ev.score, stuck: ev.stuck, flips: [...flips], ev }
-        } else {
-          flips[i] = !flips[i]
+        flips[i] = !flips[i]
+        if (ev.stuck !== 0) continue
+        const sc = scoreOf(ev)
+        if (sc > roundBest + 0.01) {
+          roundBest = sc
+          bestFlip = i
+          bestEv = ev
+        } else if (sc > escapeScore && sc > curScore - 30) {
+          escapeScore = sc
+          escapeFlip = i
+          escapeEv = ev
         }
       }
-      // 开局可出 ≤3 是硬约束：达标候选优先于高分但开局可出过多的候选
-      const better =
-        !best ||
-        (localBest.ev.free0 <= 3 && best.free0 > 3) ||
-        (localBest.ev.free0 <= 3) === (best.free0 <= 3) && localBest.score > best.score
-      if (better)
-        best = {
-          segs,
-          flips: localBest.flips,
-          score: localBest.score,
-          stuck: localBest.stuck,
-          free0: localBest.ev.free0,
+      if (bestFlip >= 0 && bestEv) {
+        flips[bestFlip] = !flips[bestFlip]
+        cur = bestEv
+        curScore = roundBest
+        if (curScore > bestScore) {
+          bestScore = curScore
+          bestFlips = [...flips]
         }
-      if (goodEnough(localBest.ev) && cand >= 5) break // 已有达标候选，不再多试
+      } else if (escapeFlip >= 0 && escapeEv && round < 170) {
+        // 退火逃逸：接受小幅变差跳出局部最优，最优快照最后恢复
+        flips[escapeFlip] = !flips[escapeFlip]
+        cur = escapeEv
+        curScore = escapeScore
+      } else break
     }
+    for (let i = 0; i < m; i++) flips[i] = bestFlips[i]
+    cur = evaluate(flips)
+    if (cur.free0 >= 1 && cur.free0 <= 3) chosen = { segs, flips }
   }
-  const chosen = best as { segs: [number, number][][]; flips: boolean[] }
+  const final = chosen as { segs: [number, number][][]; flips: boolean[] }
+  // 多色图着色：按 id 顺序贪心，相邻箭头（格子四邻接）尽量不同色，确定性
+  const owner = new Int32Array(n).fill(-1)
+  final.segs.forEach((seg, idx) => seg.forEach(([x, y]) => (owner[y * cols + x] = idx)))
+  const colorIdxOf: number[] = new Array(final.segs.length).fill(0)
+  const colorUse = [0, 0, 0, 0, 0]
+  final.segs.forEach((seg, idx) => {
+    const neighborColors = new Set<number>()
+    for (const [x, y] of seg) {
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue
+        const o = owner[ny * cols + nx]
+        if (o >= 0 && o < idx) neighborColors.add(colorIdxOf[o])
+      }
+    }
+    let pick = -1
+    for (let c = 0; c < 5; c++) {
+      if (neighborColors.has(c)) continue
+      if (pick < 0 || colorUse[c] < colorUse[pick]) pick = c
+    }
+    if (pick < 0) pick = idx % 5 // 五色全被邻居占满时兜底
+    colorIdxOf[idx] = pick
+    colorUse[pick]++
+  })
   const result: ArrowLevel = {
     cfg,
-    arrows: chosen.segs.map((seg, idx) => {
-      const cells = chosen.flips[idx] ? [...seg].reverse() : seg
+    arrows: final.segs.map((seg, idx) => {
+      const cells = final.flips[idx] ? [...seg].reverse() : seg
       const head = cells[cells.length - 1]
       const prev = cells[cells.length - 2]
-      return { id: idx, cells, dir: [head[0] - prev[0], head[1] - prev[1]] as [number, number] }
+      return {
+        id: idx,
+        cells,
+        dir: [head[0] - prev[0], head[1] - prev[1]] as [number, number],
+        colorIdx: colorIdxOf[idx],
+      }
     }),
   }
   arrowLevelCache.set(cfg.level, result)
@@ -510,8 +724,9 @@ export function arrowProbeT(p: number): number {
 // Canvas 绘制：圆点底 + 深蓝紫折线箭头 / 高亮橙
 // ============================================================
 
-function cellPx(cols: number) {
-  return cols <= 8 ? 40 : cols === 9 ? 37 : cols === 10 ? 33 : cols === 11 ? 30 : 28
+// 舞台死尺寸约 336×462 不变，格子随棋盘加密而变小（100 关 28×40 → 约 11.6pt）
+function cellPx(cols: number, rows: number) {
+  return Math.min(352 / cols, 462 / rows)
 }
 
 type Anim = {
@@ -572,6 +787,8 @@ function drawStaticBoard(
   excludeId: number | null,
   blockerId: number | null,
   highlightId: number | null,
+  showGrid: boolean,
+  multiColor: boolean,
 ) {
   const W = cfg.cols * cell
   const H = cfg.rows * cell
@@ -589,49 +806,78 @@ function drawStaticBoard(
   ctx.fillStyle = dark ? "rgba(255,255,255,0.05)" : "rgba(255,255,255,0.55)"
   ctx.fill()
 
-  // 格子极淡圆点：单路径批量填充
-  ctx.fillStyle = dark ? "rgba(255,255,255,0.13)" : "rgba(59,59,143,0.13)"
-  ctx.beginPath()
-  for (let y = 0; y < cfg.rows; y++) {
-    for (let x = 0; x < cfg.cols; x++) {
-      const cx = x * cell + cell / 2
-      const cy = y * cell + cell / 2
-      ctx.moveTo(cx + 1.6, cy)
-      ctx.arc(cx, cy, 1.6, 0, Math.PI * 2)
+  if (showGrid) {
+    // 网格纸背景（参考图）：浅蓝灰网格线，暗色模式低透明白
+    ctx.strokeStyle = dark ? "rgba(165,180,252,0.16)" : "rgba(100,140,200,0.22)"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    for (let x = 1; x < cfg.cols; x++) {
+      ctx.moveTo(x * cell + 0.5, 6)
+      ctx.lineTo(x * cell + 0.5, H - 6)
     }
+    for (let y = 1; y < cfg.rows; y++) {
+      ctx.moveTo(6, y * cell + 0.5)
+      ctx.lineTo(W - 6, y * cell + 0.5)
+    }
+    ctx.stroke()
+  } else {
+    // 关网格时保留格子极淡圆点：单路径批量填充
+    ctx.fillStyle = dark ? "rgba(255,255,255,0.13)" : "rgba(59,59,143,0.13)"
+    ctx.beginPath()
+    for (let y = 0; y < cfg.rows; y++) {
+      for (let x = 0; x < cfg.cols; x++) {
+        const cx = x * cell + cell / 2
+        const cy = y * cell + cell / 2
+        ctx.moveTo(cx + 1.6, cy)
+        ctx.arc(cx, cy, 1.6, 0, Math.PI * 2)
+      }
+    }
+    ctx.fill()
   }
-  ctx.fill()
 
-  const baseColor = dark ? "#A5B4FC" : "#3B3B8F"
-  const lw = Math.max(3.5, cell * 0.17)
+  const lw = Math.max(2, Math.min(3.6, cell * 0.17))
   ctx.lineCap = "round"
   ctx.lineJoin = "round"
   for (const a of arrows) {
     if (a.id === excludeId) continue
-    let color = baseColor
-    let width = lw
-    if (highlightId === a.id) {
-      color = "#F59E0B"
-      width = lw + 1.6
+    const color = arrowColor(a.colorIdx, dark, multiColor)
+    const isBlocker = blockerId === a.id
+    const isHint = highlightId === a.id
+    if (isBlocker || isHint) {
+      // 高亮不靠变色（多色下会混淆）：先画粗光晕描边再画本体加粗
+      // 挡路=红光晕，提示=金光晕，外圈再垫白/黑描边与任意箭头色区分
+      drawOneArrow(ctx, a, cell, dark ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.95)", 0, lw + 7)
+      drawOneArrow(ctx, a, cell, isBlocker ? "#E03131" : "#F5B301", 0, lw + 4)
+      drawOneArrow(ctx, a, cell, color, 0, lw + 1.2)
+    } else {
+      drawOneArrow(ctx, a, cell, color, 0, lw)
     }
-    if (blockerId === a.id) {
-      color = "#E8590C"
-      width = lw + 1.6
-    }
-    drawOneArrow(ctx, a, cell, color, 0, width)
   }
 }
 
 /** 动画层：每帧只画移动中的一支 */
-function drawAnimLayer(ctx: Ctx, a: ArrowPiece, cell: number, anim: Anim, now: number) {
-  const lw = Math.max(3.5, cell * 0.17)
+function drawAnimLayer(
+  ctx: Ctx,
+  a: ArrowPiece,
+  cell: number,
+  anim: Anim,
+  now: number,
+  dark: boolean,
+  multiColor: boolean,
+) {
+  const lw = Math.max(2, Math.min(3.6, cell * 0.17))
   ctx.lineCap = "round"
   ctx.lineJoin = "round"
   const p = Math.min(1, (now - anim.start) / anim.dur)
+  const color = arrowColor(a.colorIdx, dark, multiColor)
   if (anim.kind === "flow") {
-    drawOneArrow(ctx, a, cell, "#F59E0B", anim.exitT * Math.pow(p, 1.35), lw)
+    drawOneArrow(ctx, a, cell, color, anim.exitT * Math.pow(p, 1.35), lw + 0.8)
   } else {
-    drawOneArrow(ctx, a, cell, "#E8590C", arrowProbeT(p), lw + 1.2)
+    // 探头归位：红光晕+本体加粗，与挡路高亮呼应
+    const t = arrowProbeT(p)
+    drawOneArrow(ctx, a, cell, dark ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.95)", t, lw + 7)
+    drawOneArrow(ctx, a, cell, "#E03131", t, lw + 4)
+    drawOneArrow(ctx, a, cell, color, t, lw + 1.2)
   }
 }
 
@@ -655,6 +901,9 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
   const remainingRef = useRef(remaining)
   remainingRef.current = remaining
   const [erasers, setErasers] = useState(3)
+  const [hints, setHints] = useState(ARROW_HINTS)
+  const [showGrid, setShowGrid] = useSavedState<boolean>("arrow.showGrid", true)
+  const [multiColor, setMultiColor] = useSavedState<boolean>("arrow.multiColor", true)
   const [lives, setLives] = useState(ARROW_LIVES)
   const livesRef = useRef(ARROW_LIVES)
   const [failed, setFailed] = useState(false)
@@ -682,7 +931,7 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
   const removedCount = total - remaining.length
   const percent = loading || total === 0 ? 0 : Math.floor((removedCount / total) * 100)
   const won = !loading && !!board && remaining.length === 0
-  const cell = cellPx(cfg.cols)
+  const cell = cellPx(cfg.cols, cfg.rows)
   const stageW = cfg.cols * cell
   const stageH = cfg.rows * cell
 
@@ -706,6 +955,7 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
       remainingRef.current = next.arrows
       indexRef.current = buildArrowIndex(next.arrows, next.cfg.cols, next.cfg.rows)
       setErasers(3)
+      setHints(nextArrowHints(0, "reset"))
       livesRef.current = nextArrowLives(0, "reset")
       setLives(livesRef.current)
       setFailed(false)
@@ -751,12 +1001,13 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
     }, 24)
   }
 
-  function tapCell(x: number, y: number) {
+  function tapAt(px: number, py: number) {
     if (loading || animRef.current || failed || remainingRef.current.length === 0) return // 生成中/动画/失败/通关锁定点击
     const arrows = remainingRef.current
     const index = indexRef.current ?? buildArrowIndex(arrows, cfg.cols, cfg.rows)
     indexRef.current = index
-    const arrow = arrowAtCellFast(index, x, y)
+    // 格子约 12pt：按落点找最近的箭头线，点线附近就算这支（容错）
+    const arrow = arrowAtPoint(index, px, py)
     if (!arrow) return
     highlightRef.current = null
 
@@ -802,9 +1053,9 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
       setMsg(
         left > 0
           ? L(
-              `前面被挡住了，先清掉橙色那支（扣 1 颗心，还剩 ${left} 颗）`,
-              `前面被擋住了，先清掉橙色那支（扣 1 顆心，還剩 ${left} 顆）`,
-              `Blocked — clear the orange one first (-1 heart, ${left} left)`,
+              `前面被挡住了，先清掉红色光晕那支（扣 1 颗心，还剩 ${left} 颗）`,
+              `前面被擋住了，先清掉紅色光暈那支（扣 1 顆心，還剩 ${left} 顆）`,
+              `Blocked — clear the red-glowing one first (-1 heart, ${left} left)`,
             )
           : L("心扣完了，本关失败", "心扣完了，本關失敗", "Out of hearts — level failed"),
       )
@@ -822,6 +1073,11 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
 
   function useHint() {
     if (loading || animRef.current || failed) return
+    if (hints <= 0) {
+      feedbackRef.current("error")
+      setMsg(L("提示用完了，每关只有 2 次", "提示用完了，每關只有 2 次", "No hints left — 2 per level"))
+      return
+    }
     const index = indexRef.current ?? buildArrowIndex(remainingRef.current, cfg.cols, cfg.rows)
     indexRef.current = index
     let target: ArrowPiece | null = null
@@ -834,8 +1090,16 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
       return
     }
     feedbackRef.current("tap")
+    const hintsLeft = nextArrowHints(hints, "use")
+    setHints(hintsLeft)
     highlightRef.current = { id: target.id, until: Date.now() + 1600 }
-    setMsg(L("橙色这支现在能滑出", "橙色這支現在能滑出", "The orange one can slide out now"))
+    setMsg(
+      L(
+        `金色光晕这支现在能滑出（提示还剩 ${hintsLeft} 次）`,
+        `金色光暈這支現在能滑出（提示還剩 ${hintsLeft} 次）`,
+        `The gold-glowing one can slide out now (${hintsLeft} hints left)`,
+      ),
+    )
     tick()
     stopTimer()
     timerRef.current = setInterval(() => {
@@ -849,32 +1113,8 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
 
   const highlightId =
     highlightRef.current && Date.now() < highlightRef.current.until ? highlightRef.current.id : null
-  const tapCellRef = useRef(tapCell)
-  tapCellRef.current = tapCell
-  const tapGrid = useMemo(
-    () => (
-      <VStack spacing={0} frame={{ width: stageW, height: stageH }}>
-        {Array.from({ length: cfg.rows }, (_, y) => (
-          <HStack key={y} spacing={0} frame={{ width: stageW, height: cell }}>
-            {Array.from({ length: cfg.cols }, (_, x) => (
-              <VStack
-                key={x}
-                frame={{ width: cell, height: cell }}
-                background={{ style: "rgba(0,0,0,0.001)", shape: { type: "rect", cornerRadius: 4 } }}
-                overlay={
-                  <HitLayer radius={4} width={cell} height={cell} action={() => tapCellRef.current(x, y)} />
-                }
-              >
-                <VStack frame={{ width: cell, height: cell }} />
-              </VStack>
-            ))}
-          </HStack>
-        ))}
-      </VStack>
-    ),
-    [cfg.cols, cfg.rows, cell, stageW, stageH],
-  )
-
+  const tapAtRef = useRef(tapAt)
+  tapAtRef.current = tapAt
   const animNow = animRef.current
   const staticCanvas = useMemo(
     () => (
@@ -891,12 +1131,14 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
             animNow ? animNow.id : null,
             animNow ? animNow.blockerId : null,
             highlightId,
+            showGrid,
+            multiColor,
           )
         }
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [remaining, animNow?.id, animNow?.blockerId, highlightId, cfg.cols, cfg.rows, cell, pal.dark, stageW, stageH],
+    [remaining, animNow?.id, animNow?.blockerId, highlightId, cfg.cols, cfg.rows, cell, pal.dark, stageW, stageH, showGrid, multiColor],
   )
 
   if (view === "levels") {
@@ -923,10 +1165,11 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
           </Text>
           {[
             ["👆", L("点箭头任意部位，它就往箭头方向滑", "點箭頭任意部位，它就往箭頭方向滑", "Tap any part of an arrow to slide it")],
-            ["🚧", L("被挡住会探头再退回原位，挡路的那支变橙色", "被擋住會探頭再退回原位，擋路的那支變橙色", "Blocked arrows poke forward and flow back; the blocker turns orange")],
-            ["💡", L("提示：高亮一支现在能滑出的箭头", "提示：高亮一支現在能滑出的箭頭", "Hint highlights one that can escape now")],
+            ["🚧", L("被挡住会探头再退回原位，挡路的那支亮红光晕", "被擋住會探頭再退回原位，擋路的那支亮紅光暈", "Blocked arrows poke forward and flow back; the blocker glows red")],
+            ["💡", L("提示：每关 2 次，金光晕高亮一支现在能滑出的箭头", "提示：每關 2 次，金光暈高亮一支現在能滑出的箭頭", "Hint: 2 per level, gold-glow highlights one that can escape now")],
             ["🧽", L("橡皮：每关 3 次，直接移除任意一支", "橡皮：每關 3 次，直接移除任意一支", "Eraser: 3 per level, remove any arrow")],
             ["❤️", L("每关 3 颗心，点到被挡住的箭头扣 1 颗，扣完失败重开", "每關 3 顆心，點到被擋住的箭頭扣 1 顆，扣完失敗重開", "3 hearts per level; tapping a blocked arrow costs one")],
+            ["🎨", L("# 开关网格线，调色板切换多色/单色箭头", "# 開關網格線，調色板切換多色/單色箭頭", "# toggles grid lines; palette switches multi/mono colors")],
           ].map(([icon, text]) => (
             <HStack key={text} spacing={12} alignment="center" frame={{ maxWidth: "infinity" }}>
               <Text font={20} lineLimit={1} frame={{ width: 30 }} multilineTextAlignment="center">
@@ -1080,12 +1323,28 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
                 const anim = animRef.current
                 if (!anim) return
                 const moving = remainingRef.current.find((a) => a.id === anim.id)
-                if (moving) drawAnimLayer(ctx, moving, cell, anim, Date.now())
+                if (moving) drawAnimLayer(ctx, moving, cell, anim, Date.now(), pal.dark, multiColor)
               }}
             />
           ) : null}
-          {/* 整格点击网格（useMemo 缓存，动画帧不重建）：子视图铺满格子，点任意部位触发 */}
-          {tapGrid}
+          {/* 单层手势覆盖接点按（棋盘加密到 28×40 后整格点击网格有 1120 格视图节点，
+              渲染/动画都会卡）：拖动手势位移小判为点按，落点换算格坐标后找最近箭头线 */}
+          <VStack
+            frame={{ width: stageW, height: stageH }}
+            background={{ style: "rgba(0,0,0,0.001)", shape: { type: "rect", cornerRadius: 18 } }}
+            onDragGesture={{
+              minDistance: 0,
+              onChanged: () => {},
+              onEnded: (details: any) => {
+                const dx = details.translation?.width ?? 0
+                const dy = details.translation?.height ?? 0
+                if (Math.abs(dx) > 12 || Math.abs(dy) > 12) return // 滑动不是点按
+                const loc = details.startLocation ?? details.location
+                if (!loc) return
+                tapAtRef.current(loc.x / cell, loc.y / cell)
+              },
+            }}
+          />
         </ZStack>
         <Spacer />
       </HStack>
@@ -1148,7 +1407,12 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
 
       <HStack spacing={10} frame={{ maxWidth: "infinity" }}>
         <Spacer />
-        <Chip pal={pal} title={L("💡 提示", "💡 提示", "💡 Hint")} action={useHint} />
+        <Chip
+          pal={pal}
+          title={L(`💡 提示 ×${hints}`, `💡 提示 ×${hints}`, `💡 Hint ×${hints}`)}
+          selected={hints > 0}
+          action={useHint}
+        />
         <Chip
           pal={pal}
           title={L(`🧽 橡皮 ×${erasers}`, `🧽 橡皮 ×${erasers}`, `🧽 Eraser ×${erasers}`)}
@@ -1172,13 +1436,46 @@ export function ArrowGame({ lang, pal, feedback, onBack }: Props) {
         <Chip pal={pal} title={L("选关", "選關", "Levels")} action={() => setView("levels")} />
         <Spacer />
       </HStack>
+      {/* 参考图底部按钮：# 网格线开关 / 调色板多色-单色切换，状态保存 */}
+      <HStack spacing={10} frame={{ maxWidth: "infinity" }}>
+        <Spacer />
+        <Chip
+          pal={pal}
+          title={L("# 网格", "# 網格", "# Grid")}
+          selected={showGrid}
+          action={() => {
+            setShowGrid(!showGrid)
+            feedback("tap")
+            setMsg(
+              showGrid
+                ? L("网格线已关", "網格線已關", "Grid lines off")
+                : L("网格线已开", "網格線已開", "Grid lines on"),
+            )
+          }}
+        />
+        <Chip
+          pal={pal}
+          title={multiColor ? L("🎨 多色", "🎨 多色", "🎨 Colors") : L("🎨 单色", "🎨 單色", "🎨 Mono")}
+          selected={multiColor}
+          action={() => {
+            setMultiColor(!multiColor)
+            feedback("tap")
+            setMsg(
+              multiColor
+                ? L("已切换单色箭头", "已切換單色箭頭", "Mono-color arrows")
+                : L("已切换多色箭头", "已切換多色箭頭", "Multi-color arrows"),
+            )
+          }}
+        />
+        <Spacer />
+      </HStack>
 
       <Hint
         pal={pal}
         text={L(
-          "操作：点一支箭头，它沿箭头方向滑出棋盘；前方被别的箭头挡住就出不去，挡路的那支会变橙色。看准顺序清完全部箭头。每关 3 颗心，点到被挡住的箭头扣 1 颗，扣完本关失败。提示能高亮一支现在可滑出的，橡皮每关 3 次可直接移除任意一支。",
-          "操作：點一支箭頭，它沿箭頭方向滑出棋盤；前方被別的箭頭擋住就出不去，擋路的那支會變橙色。看準順序清完全部箭頭。每關 3 顆心，點到被擋住的箭頭扣 1 顆，扣完本關失敗。提示能高亮一支現在可滑出的，橡皮每關 3 次可直接移除任意一支。",
-          "Tap an arrow and it slides out along its direction. If another arrow blocks the way, the blocker turns orange. Clear every arrow in the right order. You have 3 hearts per level; tapping a blocked arrow costs one, and losing all 3 fails the level. Hint highlights one that can escape now; the eraser removes any arrow, 3 times per level.",
+          "操作：点一支箭头，它沿箭头方向滑出棋盘；前方被别的箭头挡住就出不去，挡路的那支亮红光晕。看准顺序清完全部箭头。每关 3 颗心，点到被挡住的箭头扣 1 颗，扣完本关失败。提示每关 2 次，金光晕高亮一支现在可滑出的；橡皮每关 3 次可直接移除任意一支。底部 # 开关网格线，调色板切换多色/单色。",
+          "操作：點一支箭頭，它沿箭頭方向滑出棋盤；前方被別的箭頭擋住就出不去，擋路的那支亮紅光暈。看準順序清完全部箭頭。每關 3 顆心，點到被擋住的箭頭扣 1 顆，扣完本關失敗。提示每關 2 次，金光暈高亮一支現在可滑出的；橡皮每關 3 次可直接移除任意一支。底部 # 開關網格線，調色板切換多色/單色。",
+          "Tap an arrow and it slides out along its direction. If another arrow blocks the way, the blocker glows red. Clear every arrow in the right order. You have 3 hearts per level; tapping a blocked arrow costs one, and losing all 3 fails the level. Hint: 2 per level, gold-glow highlights one that can escape now; the eraser removes any arrow, 3 times per level. # toggles grid lines; the palette switches multi/mono colors.",
         )}
       />
     </Screen>
