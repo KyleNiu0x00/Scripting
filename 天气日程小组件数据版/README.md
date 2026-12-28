@@ -2,7 +2,7 @@
 
 一个把天气、日程、农历和空气质量塞进一张中号桌面小组件的 Scripting 脚本。白天纯白、夜间深蓝，跟随系统外观，和桌面其他白色小组件成套。
 
-![版本](https://img.shields.io/badge/version-1.4.0-blue) ![平台](https://img.shields.io/badge/platform-iOS%20Scripting-black)
+![版本](https://img.shields.io/badge/version-1.4.1-blue) ![平台](https://img.shields.io/badge/platform-iOS%20Scripting-black)
 
 ## 预览图
 
@@ -76,7 +76,7 @@
 
 - 中国天气逐小时为 3 小时步长，显示时线性插值为 1 小时，插值是派生值
 - 和风/中国天气模式下，预警栏使用彩云警告信息
-- 和风接口已迁移至 v1（预报 `/weather/v1/*`、预警 `/weatheralert/v1/current`、空气质量 `/airquality/v1/current`），旧 v7 接口停服不影响；认证仍用 API KEY + 专属 API Host，设置不变
+- 1.4.1 回滚至 1.3.9 行为：和风恢复 v7 接口（预报/预警/空气质量兜底，空气质量主路径仍为 `/airquality/v1/current`）；1.4.0 的 v1 迁移因中间部分出问题已撤销。认证仍用 API KEY + 专属 API Host，设置不变
 - 免费额度：和风每月前 50,000 次请求；注意官方自 2027 年起限制 API KEY 每日请求量（公告为 1000 次/天），小组件有 10 分钟缓存，正常使用一般不会触及
 
 ## 开源许可
